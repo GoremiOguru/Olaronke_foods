@@ -141,6 +141,17 @@ export default function OfficialReceiptModal({ order, onClose }) {
                 🚚 DELIVER TO: <span className="uppercase underline">{order.hostelAddress}</span>
               </p>
             </div>
+          ) : order.isPhoneReservation ? (
+            <div className="p-1.5 bg-amber-50 print:bg-transparent rounded border border-amber-300 print:border-slate-950">
+              <p className="text-slate-950 font-black text-xs sm:text-sm print:text-sm">
+                📍 CALL-AHEAD MEAL RESERVATION (PHYSICAL PICKUP)
+              </p>
+              {order.scheduledTime && (
+                <p className="text-slate-800 font-bold text-[11px] print:text-xs">
+                  ⏰ Expected Pickup: {order.scheduledTime}
+                </p>
+              )}
+            </div>
           ) : (
             <p className="text-slate-700 font-bold">
               📍 Service: Cafeteria Counter Handover

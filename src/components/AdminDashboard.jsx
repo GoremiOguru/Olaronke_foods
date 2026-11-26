@@ -55,7 +55,9 @@ export default function AdminDashboard({ onOpenHowToUse }) {
   // Walk-in & Phone Order POS Sale Modal State
   const [isWalkInModalOpen, setIsWalkInModalOpen] = useState(false);
   const [walkInCart, setWalkInCart] = useState([]);
-  const [walkInOrderType, setWalkInOrderType] = useState('walkin'); // 'walkin' | 'delivery'
+  const [walkInOrderType, setWalkInOrderType] = useState('walkin'); // 'walkin' | 'phone'
+  const [walkInPhoneFulfillment, setWalkInPhoneFulfillment] = useState('pickup'); // 'pickup' | 'delivery'
+  const [walkInPickupTimeNote, setWalkInPickupTimeNote] = useState('');
   const [walkInCustomerName, setWalkInCustomerName] = useState('');
   const [walkInCustomerPhone, setWalkInCustomerPhone] = useState('');
   const [walkInDeliveryCategory, setWalkInDeliveryCategory] = useState('faculty'); // 'faculty' | 'hostel'
@@ -909,10 +911,13 @@ export default function AdminDashboard({ onOpenHowToUse }) {
       return;
     }
 
-    const isDelivery = walkInOrderType === 'delivery';
+    const isPhoneOrder = walkInOrderType === 'phone';
+    const isDelivery = isPhoneOrder && walkInPhoneFulfillment === 'delivery';
+    const isPhoneReservation = isPhoneOrder && walkInPhoneFulfillment === 'pickup';
+
     const fullDeliveryAddress = isDelivery 
       ? `${walkInDeliveryAddress}${walkInDeliveryRoomNote.trim() ? ` - ${walkInDeliveryRoomNote.trim()}` : ''}`
-      : '';
+      : (isPhoneReservation ? 'Cafeteria Physical Pickup (Call-Ahead Reservation)' : '');
 
     if (isDelivery && !walkInDeliveryAddress) {
       setWalkInError('Please select a faculty building or hostel for delivery.');
@@ -938,11 +943,23 @@ export default function AdminDashboard({ onOpenHowToUse }) {
       const walkInItemsTotal = walkInCart.reduce((sum, i) => sum + (Number(i.price) * Number(i.scoops)), 0);
       const walkInTotal = walkInItemsTotal + takeoutFee + deliveryFee;
 
-      const customerDisplayName = walkInCustomerName.trim() || (isDelivery ? 'Phone Caller' : 'Walk-in Cash Customer');
+      const customerDisplayName = walkInCustomerName.trim() || (
+        isDelivery 
+          ? 'Phone Delivery Caller' 
+          : isPhoneReservation 
+          ? 'Phone Reservation Caller' 
+          : 'Walk-in Cash Customer'
+      );
+
+      const itemPrefix = isDelivery 
+        ? '[Phone Delivery]' 
+        : isPhoneReservation 
+        ? '[Phone Reservation]' 
+        : '[Counter Walk-in]';
 
       const formattedItems = walkInCart.map(item => ({
         dishId: item.dishId,
-        dishName: isDelivery ? `[Phone Delivery] ${item.dishName}` : `[Counter Walk-in] ${item.dishName}`,
+        dishName: `${itemPrefix} ${item.dishName}`,
         price: item.price,
         scoops: item.scoops,
         unitType: item.unitType,
@@ -958,13 +975,15 @@ export default function AdminDashboard({ onOpenHowToUse }) {
         takeoutFee,
         deliveryFee,
         isHostelDelivery: isDelivery,
+        isPhoneReservation,
         hostelAddress: fullDeliveryAddress,
         studentPhone: walkInCustomerPhone.trim(),
+        scheduledTime: isPhoneReservation && walkInPickupTimeNote.trim() ? walkInPickupTimeNote.trim() : null,
         isWalkInSale: true,
         customerName: customerDisplayName,
         studentName: customerDisplayName,
         paymentMethod: walkInPaymentMethod,
-        directCompleted: isDelivery ? false : walkInDirectHandedOver,
+        directCompleted: (isDelivery || isPhoneReservation) ? false : walkInDirectHandedOver,
         paymentConfirmed: true
       };
 
@@ -1012,10 +1031,12 @@ export default function AdminDashboard({ onOpenHowToUse }) {
           takeoutFee,
           deliveryFee,
           isHostelDelivery: isDelivery,
+          isPhoneReservation,
           hostelAddress: fullDeliveryAddress,
+          scheduledTime: isPhoneReservation && walkInPickupTimeNote.trim() ? walkInPickupTimeNote.trim() : null,
           totalPrice: walkInTotal,
           paymentMethod: walkInPaymentMethod,
-          status: isDelivery ? 'Preparing' : (walkInDirectHandedOver ? 'Completed' : 'Preparing'),
+          status: (isDelivery || isPhoneReservation) ? 'Preparing' : (walkInDirectHandedOver ? 'Completed' : 'Preparing'),
           paymentConfirmed: true,
           confirmedByAdmin: currentUser?.name || user?.name || 'Counter Staff',
           isWalkInSale: true,
@@ -1049,7 +1070,11 @@ export default function AdminDashboard({ onOpenHowToUse }) {
         if (typeof addNotification === 'function') {
           addNotification({
             id: Date.now(),
-            title: isDelivery ? '📞 Phone Delivery Order Saved!' : '💵 Counter Sale Saved!',
+            title: isDelivery 
+              ? '📞 Phone Delivery Order Saved!' 
+              : isPhoneReservation 
+              ? '📞 Phone Meal Reservation Saved!' 
+              : '💵 Counter Sale Saved!',
             message: `Recorded on this device! Will update cafeteria records when internet connects.`,
             type: 'success'
           });
@@ -1058,7 +1083,11 @@ export default function AdminDashboard({ onOpenHowToUse }) {
         if (typeof addNotification === 'function') {
           addNotification({
             id: Date.now(),
-            title: isDelivery ? '✓ Phone Delivery Order Placed!' : '✓ Counter Sale Confirmed!',
+            title: isDelivery 
+              ? '✓ Phone Delivery Order Placed!' 
+              : isPhoneReservation 
+              ? '✓ Phone Meal Reservation Placed!' 
+              : '✓ Counter Sale Confirmed!',
             message: `Recorded ${walkInPaymentMethod} sale of ₦${walkInTotal.toLocaleString()}.`,
             type: 'success'
           });
@@ -1086,6 +1115,7 @@ export default function AdminDashboard({ onOpenHowToUse }) {
       setWalkInCustomerName('');
       setWalkInCustomerPhone('');
       setWalkInDeliveryRoomNote('');
+      setWalkInPickupTimeNote('');
       forceUnlockScroll();
 
       if (andPrint && orderToPrint) {
@@ -1250,6 +1280,8 @@ export default function AdminDashboard({ onOpenHowToUse }) {
                 setWalkInCustomerName('');
                 setWalkInCustomerPhone('');
                 setWalkInOrderType('walkin');
+                setWalkInPhoneFulfillment('pickup');
+                setWalkInPickupTimeNote('');
                 setWalkInDeliveryCategory('faculty');
                 setWalkInDeliveryAddress(FACULTY_LOCATIONS[0]);
                 setWalkInDeliveryRoomNote('');
@@ -1972,6 +2004,12 @@ export default function AdminDashboard({ onOpenHowToUse }) {
                                 <span>{ord.hostelAddress?.toLowerCase().includes('faculty') || ord.hostelAddress?.toLowerCase().includes('house') ? '🏢 Faculty Delivery: ' : '🏫 Hostel Delivery: '}</span>
                                 <span className="text-white font-bold">{ord.hostelAddress}</span>
                               </>
+                            ) : ord.isPhoneReservation ? (
+                              <>
+                                <Phone className="w-3.5 h-3.5 text-amber-400" />
+                                <span className="text-amber-300 font-bold">📞 Phone Meal Reservation (Physical Pickup)</span>
+                                {ord.scheduledTime && <span className="text-slate-400 font-mono text-[11px]">({ord.scheduledTime})</span>}
+                              </>
                             ) : (
                               <>
                                 <Package className="w-3.5 h-3.5 text-brand-lemon-glow" />
@@ -2467,17 +2505,21 @@ export default function AdminDashboard({ onOpenHowToUse }) {
           const walkInPlateSizeNum = Number(walkInPlateSize) || 200;
           const walkInPlateCountNum = Math.max(1, Number(walkInPlateCount) || 1);
           const walkInTakeoutTotal = walkInTakeoutPack ? (walkInPlateCountNum * walkInPlateSizeNum) : 0;
-          const isWalkInDelivery = walkInOrderType === 'delivery';
-          const walkInFullAddress = isWalkInDelivery
+          const isPhoneOrder = walkInOrderType === 'phone';
+          const isDelivery = isPhoneOrder && walkInPhoneFulfillment === 'delivery';
+          const isPhoneReservation = isPhoneOrder && walkInPhoneFulfillment === 'pickup';
+
+          const walkInFullAddress = isDelivery
             ? `${walkInDeliveryAddress}${walkInDeliveryRoomNote.trim() ? ` - ${walkInDeliveryRoomNote.trim()}` : ''}`
-            : '';
-          const isWalkInSpecialDelivery = isWalkInDelivery && (
+            : (isPhoneReservation ? 'Cafeteria Physical Pickup (Call-Ahead Reservation)' : '');
+
+          const isWalkInSpecialDelivery = isDelivery && (
             walkInFullAddress.toLowerCase().includes('mass') ||
             walkInFullAddress.toLowerCase().includes('engineering')
           );
           const walkInBaseDeliveryFee = isWalkInSpecialDelivery ? 700 : 500;
           const walkInDeliveryDiscount = walkInPlateCountNum >= 2 ? 100 : 0;
-          const walkInDeliveryFee = isWalkInDelivery ? Math.max(0, walkInBaseDeliveryFee - walkInDeliveryDiscount) : 0;
+          const walkInDeliveryFee = isDelivery ? Math.max(0, walkInBaseDeliveryFee - walkInDeliveryDiscount) : 0;
           const walkInGrandTotal = walkInItemsTotal + walkInTakeoutTotal + walkInDeliveryFee;
 
           return (
@@ -2492,7 +2534,11 @@ export default function AdminDashboard({ onOpenHowToUse }) {
                     <div>
                       <h3 className="text-lg font-black">Cafeteria Point of Sale (POS)</h3>
                       <p className="text-xs text-emerald-100">
-                        {isWalkInDelivery ? '📞 Phone Call Delivery Order' : '🚶 Counter Walk-in Cash Order'}
+                        {isDelivery 
+                          ? '📞 Phone Call Delivery Order' 
+                          : isPhoneReservation 
+                          ? '📞 Phone Call Meal Reservation (Physical Pickup)' 
+                          : '🚶 In-Person Counter Cash Order'}
                       </p>
                     </div>
                   </div>
@@ -2513,7 +2559,7 @@ export default function AdminDashboard({ onOpenHowToUse }) {
                     </div>
                   )}
 
-                  {/* Mode Selector: Walk-in vs Phone Call Delivery */}
+                  {/* Mode Selector: Walk-in vs Phone Call */}
                   <div className="bg-slate-950 p-1.5 rounded-2xl border border-slate-800 grid grid-cols-2 gap-2">
                     <button
                       type="button"
@@ -2527,30 +2573,86 @@ export default function AdminDashboard({ onOpenHowToUse }) {
                           : 'text-slate-400 hover:text-white hover:bg-slate-900'
                       }`}
                     >
-                      <span>🚶 Counter Walk-in</span>
+                      <span>🚶 In-Person Walk-in</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => {
-                        setWalkInOrderType('delivery');
+                        setWalkInOrderType('phone');
                         setWalkInDirectHandedOver(false);
                       }}
                       className={`py-2.5 px-3 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-2 ${
-                        walkInOrderType === 'delivery'
+                        walkInOrderType === 'phone'
                           ? 'bg-gradient-to-r from-brand-orange to-amber-500 text-slate-950 shadow-md font-black'
                           : 'text-slate-400 hover:text-white hover:bg-slate-900'
                       }`}
                     >
                       <Phone className="w-3.5 h-3.5" />
-                      <span>📞 Phone Delivery Order</span>
+                      <span>📞 Phone Call Order</span>
                     </button>
                   </div>
 
-                  {/* Phone Delivery Banner */}
-                  {isWalkInDelivery && (
+                  {/* Phone Order Fulfillment Selector (Physical Pickup vs Campus Delivery) */}
+                  {isPhoneOrder && (
+                    <div className="p-3.5 bg-slate-950 rounded-2xl border border-slate-800 space-y-2">
+                      <label className="block text-xs font-black text-slate-200">
+                        Phone Order Fulfillment:
+                      </label>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setWalkInPhoneFulfillment('pickup')}
+                          className={`p-3 rounded-xl border text-left transition-all ${
+                            walkInPhoneFulfillment === 'pickup'
+                              ? 'bg-emerald-500/20 border-emerald-500 text-white shadow-md'
+                              : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2 font-black text-xs text-emerald-400">
+                            <Package className="w-4 h-4" />
+                            <span>📍 Physical Cafeteria Pickup</span>
+                          </div>
+                          <p className="text-[11px] text-slate-300 mt-1">
+                            Caller will come physically to cafeteria. Meal reserved ahead! <strong>Delivery: ₦0 (FREE)</strong>
+                          </p>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setWalkInPhoneFulfillment('delivery')}
+                          className={`p-3 rounded-xl border text-left transition-all ${
+                            walkInPhoneFulfillment === 'delivery'
+                              ? 'bg-amber-500/20 border-amber-500 text-white shadow-md'
+                              : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+                          }`}
+                        >
+                          <div className="flex items-center gap-2 font-black text-xs text-amber-400">
+                            <Truck className="w-4 h-4" />
+                            <span>🚚 Campus Delivery</span>
+                          </div>
+                          <p className="text-[11px] text-slate-300 mt-1">
+                            Rider delivers to hostel or faculty building. Standard delivery fee applies.
+                          </p>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Physical Pickup Meal Reservation Banner */}
+                  {isPhoneReservation && (
+                    <div className="p-3 bg-emerald-500/10 border border-emerald-500/30 rounded-2xl text-emerald-300 text-xs flex items-center gap-2">
+                      <Package className="w-4 h-4 shrink-0 text-emerald-400" />
+                      <span>
+                        <strong>Call-Ahead Meal Reservation:</strong> Student called to reserve their food and will come physically to the cafeteria to pick it up. <strong>No delivery fee is charged (₦0).</strong> Kitchen prepares it ahead so it is hot and ready when they arrive!
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Campus Delivery Banner */}
+                  {isDelivery && (
                     <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-2xl text-amber-300 text-xs flex items-center gap-2">
                       <Truck className="w-4 h-4 shrink-0 text-amber-400" />
-                      <span><strong>Phone Order Mode:</strong> Delivery fee is added automatically, and the order will be tracked for rider dispatch!</span>
+                      <span><strong>Campus Delivery:</strong> Delivery fee is added automatically, and the order will be tracked for rider dispatch!</span>
                     </div>
                   )}
 
@@ -2558,20 +2660,20 @@ export default function AdminDashboard({ onOpenHowToUse }) {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="block text-xs font-extrabold text-slate-300 mb-1">
-                        {isWalkInDelivery ? 'Caller / Student Name *' : 'Customer Name or Note (Optional)'}:
+                        {isPhoneOrder ? 'Caller / Student Name *' : 'Customer Name or Note (Optional)'}:
                       </label>
                       <input
                         type="text"
                         value={walkInCustomerName}
                         onChange={(e) => setWalkInCustomerName(e.target.value)}
-                        placeholder={isWalkInDelivery ? 'e.g. Chisom (Caller)' : 'e.g. Student in Blue / Chisom'}
+                        placeholder={isPhoneOrder ? 'e.g. Chisom (Caller)' : 'e.g. Student in Blue / Chisom'}
                         className="w-full bg-slate-950 border border-slate-700 focus:border-emerald-500 text-white px-3.5 py-2 rounded-xl text-xs focus:outline-none"
                       />
                     </div>
 
                     <div>
                       <label className="block text-xs font-extrabold text-slate-300 mb-1">
-                        {isWalkInDelivery ? 'Caller Phone Number *' : 'Phone Number (Optional)'}:
+                        {isPhoneOrder ? 'Caller Phone Number *' : 'Phone Number (Optional)'}:
                       </label>
                       <input
                         type="tel"
@@ -2582,6 +2684,22 @@ export default function AdminDashboard({ onOpenHowToUse }) {
                       />
                     </div>
                   </div>
+
+                  {/* Expected Arrival Time / Note (For Phone Meal Reservation) */}
+                  {isPhoneReservation && (
+                    <div>
+                      <label className="block text-xs font-extrabold text-slate-300 mb-1">
+                        Expected Arrival Time / Note (Optional):
+                      </label>
+                      <input
+                        type="text"
+                        value={walkInPickupTimeNote}
+                        onChange={(e) => setWalkInPickupTimeNote(e.target.value)}
+                        placeholder="e.g. Arriving in 15 mins / Lunch break 1:30 PM"
+                        className="w-full bg-slate-950 border border-slate-700 focus:border-emerald-500 text-white px-3.5 py-2 rounded-xl text-xs focus:outline-none"
+                      />
+                    </div>
+                  )}
 
                   {/* Payment Method Selector */}
                   <div>
@@ -2870,8 +2988,8 @@ export default function AdminDashboard({ onOpenHowToUse }) {
                       </div>
                     )}
 
-                    {/* Immediate Handover checkbox (for walk-ins only) */}
-                    {!isWalkInDelivery && (
+                    {/* Immediate Handover checkbox (for in-person walk-ins only) */}
+                    {walkInOrderType === 'walkin' && (
                       <div className="pt-2 border-t border-slate-800/80">
                         <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-300">
                           <input
@@ -2893,7 +3011,11 @@ export default function AdminDashboard({ onOpenHowToUse }) {
                     <div className="flex items-center gap-2 text-xs text-slate-400">
                       <span>Meals: ₦{walkInItemsTotal.toLocaleString()}</span>
                       {walkInTakeoutPack && <span>• Plates: ₦{walkInTakeoutTotal.toLocaleString()}</span>}
-                      {isWalkInDelivery && <span>• Delivery: ₦{walkInDeliveryFee.toLocaleString()}</span>}
+                      {isDelivery ? (
+                        <span>• Delivery: ₦{walkInDeliveryFee.toLocaleString()}</span>
+                      ) : isPhoneReservation ? (
+                        <span className="text-emerald-400 font-bold">• Pickup: ₦0 (Free)</span>
+                      ) : null}
                     </div>
                     <div className="flex items-baseline gap-2">
                       <span className="text-xs font-black text-slate-300 uppercase">Total:</span>
