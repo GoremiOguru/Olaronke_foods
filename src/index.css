@@ -108,6 +108,10 @@
     break-inside: avoid !important;
   }
 
+  .print-kitchen-items * {
+    color: #000000 !important;
+  }
+
   .print\:hidden {
     display: none !important;
   }

@@ -14,6 +14,7 @@ export default function DishCatalog() {
 
   const categoryList = [
     'Rice Dishes',
+    'Pasta & Noodles',
     'Chicken & Proteins',
     'Swallow & Soups',
     'Sides & Extras',

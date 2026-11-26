@@ -205,7 +205,7 @@ export const defaultDishes = [
     scoopsLeft: 30,
     unitType: "plate",
     isAvailable: true,
-    category: "Made-to-Order & On-Demand",
+    category: "Pasta & Noodles",
     prepTime: "40 mins - 1 hr",
     image: "/images/indomie_noodles.png"
   },
@@ -217,9 +217,42 @@ export const defaultDishes = [
     scoopsLeft: 25,
     unitType: "plate",
     isAvailable: true,
-    category: "Made-to-Order & On-Demand",
+    category: "Pasta & Noodles",
     prepTime: "40 mins - 1 hr",
     image: "/images/indomie_noodles.png"
+  },
+  {
+    id: 'dish-30',
+    name: "Savory Stir-Fry Jollof Macaroni",
+    description: "Delicious stir-fried campus macaroni tossed with diced carrots, peppers, sweetcorn & aromatic herbs.",
+    price: 500,
+    scoopsLeft: 35,
+    unitType: "scoop",
+    isAvailable: true,
+    category: "Pasta & Noodles",
+    image: "/images/jollof_rice.png"
+  },
+  {
+    id: 'dish-31',
+    name: "Rich Smoky Jollof Spaghetti",
+    description: "Spicy firewood-smoked jollof spaghetti cooked in rich tomato stew with peppers and fresh seasoning.",
+    price: 500,
+    scoopsLeft: 40,
+    unitType: "scoop",
+    isAvailable: true,
+    category: "Pasta & Noodles",
+    image: "/images/jollof_rice.png"
+  },
+  {
+    id: 'dish-32',
+    name: "Classic White Spaghetti (Plain with Stew/Sauce)",
+    description: "Al dente white spaghetti served fresh. Perfect to pair with tomato stew, peppered meat, or egg sauce.",
+    price: 500,
+    scoopsLeft: 35,
+    unitType: "scoop",
+    isAvailable: true,
+    category: "Pasta & Noodles",
+    image: "/images/jollof_rice.png"
   },
   {
     id: 'dish-25',

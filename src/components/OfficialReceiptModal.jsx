@@ -82,7 +82,7 @@ export default function OfficialReceiptModal({ order, onClose }) {
     >
       
       {/* Outer Modal Container */}
-      <div className="relative w-full max-w-sm bg-white text-slate-900 rounded-2xl shadow-2xl overflow-hidden border border-slate-300 p-6 print:p-0 print:border-none print:shadow-none print:w-full print:max-w-none font-mono text-xs selection:bg-slate-300">
+      <div className="relative w-full max-w-sm bg-white text-slate-900 rounded-2xl shadow-2xl overflow-hidden border border-slate-300 p-6 print-receipt-card print:p-2 print:border-none print:shadow-none print:w-full print:max-w-none font-mono text-xs selection:bg-slate-300">
         
         {/* Close Button (Hidden on Print) */}
         <button
@@ -95,96 +95,134 @@ export default function OfficialReceiptModal({ order, onClose }) {
 
         {/* 1. Header (Centered, Reference Style) */}
         <div className="text-center space-y-0.5 pt-1">
-          <h2 className="text-base font-black uppercase tracking-tight text-slate-950">
+          <h2 className="text-base font-black uppercase tracking-tight text-slate-950 print:text-lg">
             Benefeastas Nig Enterprise
           </h2>
           <p className="text-xs text-slate-700 font-medium">Akwa Ibom State</p>
           <p className="text-xs text-slate-700 font-medium">07032739252</p>
-          <p className="text-xs font-black uppercase tracking-wider text-slate-900 pt-0.5">
-            {order.isOfflineOrder ? 'OFFLINE RECEIPT' : 'ORDER RECEIPT'}
-          </p>
+          <div className="pt-0.5">
+            <span className="inline-block px-2 py-0.5 text-xs font-black uppercase tracking-wider text-slate-950 border border-slate-950 rounded print:text-sm">
+              {order.isHostelDelivery ? 'DELIVERY ORDER RECEIPT' : order.isWalkInSale ? 'WALK-IN ORDER RECEIPT' : 'STUDENT ORDER RECEIPT'}
+            </span>
+          </div>
         </div>
 
         {/* Dashed Separator */}
-        <div className="border-b border-dashed border-slate-400 my-2.5"></div>
+        <div className="border-b-2 border-dashed border-slate-400 my-2.5"></div>
 
-        {/* 2. Order Metadata */}
-        <div className="space-y-1 text-xs text-slate-900 font-medium">
-          <div className="flex justify-between font-bold text-slate-950">
+        {/* 2. Order Metadata & Customer Info */}
+        <div className="space-y-1.5 text-xs text-slate-900 font-medium">
+          <div className="flex justify-between items-center font-black text-slate-950 text-sm print:text-base">
             <span>{displayOrderId}</span>
-            <span>Code: #{pickupCode}</span>
+            <span className="bg-slate-100 print:bg-transparent px-2 py-0.5 rounded border border-slate-300 print:border-slate-800">
+              Code: #{pickupCode}
+            </span>
           </div>
           <p className="text-slate-700">{formattedDate}, {formattedTime}</p>
-          <p className="text-slate-800">
-            {order.isWalkInSale ? 'Cashier: Counter Staff' : `Customer: ${order.studentName || 'Student'}`}
-          </p>
+          
+          {/* Customer Name */}
+          <div className="pt-0.5">
+            <p className="text-slate-950 font-black text-sm print:text-base">
+              Customer: <span className="underline">{order.studentName || order.customerName || (order.isWalkInSale ? 'Walk-in Customer' : 'Student')}</span>
+            </p>
+          </div>
+
+          {/* Customer Phone if provided */}
+          {(order.studentPhone || order.phone) && (
+            <p className="text-slate-900 font-black text-xs print:text-sm">
+              📞 Phone: <span>{order.studentPhone || order.phone}</span>
+            </p>
+          )}
+
+          {/* Destination */}
           {order.isHostelDelivery ? (
-            <p className="text-slate-800 font-semibold">Delivery: {order.hostelAddress}</p>
+            <div className="p-1.5 bg-slate-100 print:bg-transparent rounded border border-slate-300 print:border-slate-950">
+              <p className="text-slate-950 font-black text-xs sm:text-sm print:text-sm">
+                🚚 DELIVER TO: <span className="uppercase underline">{order.hostelAddress}</span>
+              </p>
+            </div>
           ) : (
-            <p className="text-slate-700 font-semibold">Pickup: Cafeteria Counter</p>
+            <p className="text-slate-700 font-bold">
+              📍 Service: Cafeteria Counter Handover
+            </p>
           )}
         </div>
 
         {/* Dashed Separator */}
-        <div className="border-b border-dashed border-slate-400 my-2.5"></div>
+        <div className="border-b-2 border-dashed border-slate-400 my-2.5"></div>
 
-        {/* 3. Items List */}
-        <div className="space-y-2 text-xs">
+        {/* 3. Items List - High Visibility & Large Font for Kitchen Preparation */}
+        <div className="space-y-2.5 print:space-y-3 print-kitchen-items">
+          <div className="text-[11px] font-black uppercase tracking-wider text-slate-600 print:text-xs">
+            Kitchen Preparation Ticket:
+          </div>
+
           {order.items && order.items.map((item, idx) => {
             const cleanName = (item.dishName || 'Meal').replace(/^\[(Counter Walk-in|Plate #\d+)\]\s*/i, '');
             const itemTotal = Number(item.price || 0) * Number(item.scoops || 1);
             return (
-              <div key={idx} className="space-y-0.5">
-                <div className="flex justify-between font-bold text-slate-900">
-                  <span className="truncate pr-2">{cleanName}</span>
-                  <span className="shrink-0 font-bold">₦{itemTotal.toLocaleString()}.00</span>
-                </div>
-                <div className="text-xs text-slate-600 font-medium">
-                  {item.scoops} {item.unitType || 'piece'}{item.scoops > 1 ? 's' : ''} × ₦{Number(item.price || 0).toLocaleString()}.00
+              <div key={idx} className="pb-1.5 border-b border-dotted border-slate-300 last:border-none print:pb-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-start gap-1.5 flex-1 min-w-0">
+                    <span className="font-black text-sm print:text-lg text-slate-950 bg-slate-100 print:bg-transparent px-1.5 py-0.2 rounded shrink-0">
+                      {item.scoops}x
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <span className="font-black text-xs sm:text-sm print:text-base text-slate-950 uppercase leading-snug break-words block">
+                        {cleanName}
+                      </span>
+                      <span className="text-[11px] print:text-xs text-slate-600 font-bold block">
+                        {item.unitType || 'portion'}{item.scoops > 1 ? 's' : ''} @ ₦{Number(item.price || 0).toLocaleString()} each
+                      </span>
+                    </div>
+                  </div>
+                  <span className="font-black text-xs sm:text-sm print:text-sm text-slate-950 shrink-0">
+                    ₦{itemTotal.toLocaleString()}.00
+                  </span>
                 </div>
               </div>
             );
           })}
 
+          {/* Takeout Packaging breakdown */}
           {order.includeTakeoutPack && (
-            <div className="flex justify-between font-bold text-slate-900 pt-0.5">
-              <span>Takeout Container</span>
-              <span>₦{(Number(order.takeoutFee) || 300).toLocaleString()}.00</span>
+            <div className="flex justify-between font-bold text-slate-900 pt-1 text-xs print:text-sm border-t border-dotted border-slate-300">
+              <span>
+                🍱 Takeout Plates {order.plateCount ? `(${order.plateCount}x ${order.plateSizeName || 'Plate'})` : (order.plateSizeName ? `(${order.plateSizeName})` : '')}
+              </span>
+              <span className="font-black">₦{(Number(order.takeoutFee) || 300).toLocaleString()}.00</span>
             </div>
           )}
 
+          {/* Delivery fee breakdown */}
           {order.isHostelDelivery && (
-            <div className="flex justify-between font-bold text-slate-900 pt-0.5">
-              <span>Campus Delivery Fee</span>
-              <span>₦{deliveryFeeNum.toLocaleString()}.00</span>
+            <div className="flex justify-between font-bold text-slate-900 pt-0.5 text-xs print:text-sm">
+              <span>🚚 Delivery Service Fee</span>
+              <span className="font-black">₦{deliveryFeeNum.toLocaleString()}.00</span>
             </div>
           )}
         </div>
 
         {/* Dashed Separator */}
-        <div className="border-b border-dashed border-slate-400 my-2.5"></div>
+        <div className="border-b-2 border-dashed border-slate-400 my-2.5"></div>
 
         {/* 4. Financial Totals */}
-        <div className="space-y-1 text-xs text-slate-900">
+        <div className="space-y-1 text-xs text-slate-900 font-medium print:text-sm">
           <div className="flex justify-between">
             <span>Subtotal</span>
             <span className="font-bold">₦{Number(order.totalPrice || 0).toLocaleString()}.00</span>
           </div>
-          <div className="flex justify-between text-sm font-black text-slate-950 pt-0.5">
-            <span>TOTAL</span>
+          <div className="flex justify-between text-base font-black text-slate-950 pt-1 border-t border-slate-300 print:text-lg">
+            <span>TOTAL PAID</span>
             <span className="font-black">₦{Number(order.totalPrice || 0).toLocaleString()}.00</span>
           </div>
-          <div className="flex justify-between text-slate-700 pt-0.5 font-medium">
-            <span>Payment</span>
-            <span className="uppercase font-bold">{order.paymentMethod || 'cash'}</span>
+          <div className="flex justify-between text-slate-700 pt-0.5 font-bold">
+            <span>Payment Method</span>
+            <span className="uppercase font-black">{order.paymentMethod || 'cash'}</span>
           </div>
-          <div className="flex justify-between font-bold text-slate-900">
-            <span>Paid</span>
-            <span>₦{Number(order.totalPrice || 0).toLocaleString()}.00</span>
-          </div>
-          <div className="flex justify-between text-xs text-slate-600 pt-0.5 font-medium">
-            <span>Status</span>
-            <span className="uppercase font-bold text-slate-900">{isPaymentVerified ? 'Verified' : 'Pending'}</span>
+          <div className="flex justify-between text-xs text-slate-600 pt-0.5 font-bold">
+            <span>Verification</span>
+            <span className="uppercase font-black text-emerald-800">{isPaymentVerified ? '✓ Verified' : 'Pending'}</span>
           </div>
         </div>
 

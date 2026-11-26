@@ -684,7 +684,7 @@ app.post(['/api/orders', '/orders'], authenticateOrderRequest, async (req, res) 
     }
   }
 
-  const activePlatesCount = Math.max(1, new Set(sanitizedItems.map(i => i.plateNumber || 1)).size);
+  const activePlatesCount = req.body.plateCount ? Math.max(1, Number(req.body.plateCount)) : Math.max(1, new Set(sanitizedItems.map(i => i.plateNumber || 1)).size);
   const perPackPrice = Number(plateSize) || db.settings.takeoutPrice || 300;
   const takeoutFee = includeTakeoutPack !== false ? (reqTakeoutFee !== undefined ? reqTakeoutFee : (activePlatesCount * perPackPrice)) : 0;
   
@@ -745,6 +745,7 @@ app.post(['/api/orders', '/orders'], authenticateOrderRequest, async (req, res) 
     studentPhone: (studentPhone || req.user.phone || '').trim(),
     items: sanitizedItems,
     includeTakeoutPack: includeTakeoutPack !== false,
+    plateCount: activePlatesCount,
     plateSize: perPackPrice,
     plateSizeName: plateSizeName || `₦${perPackPrice} plate`,
     takeoutFee,

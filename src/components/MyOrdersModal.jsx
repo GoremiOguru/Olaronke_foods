@@ -15,7 +15,7 @@ export default function MyOrdersModal({ isOpen, onClose }) {
           return parsed.filter(o => o.studentEmail?.toLowerCase() === user.email.toLowerCase() || o.studentId === user?.id);
         }
       }
-    } catch {}
+    } catch { }
     return [];
   });
   const [loading, setLoading] = useState(false);
@@ -63,7 +63,7 @@ export default function MyOrdersModal({ isOpen, onClose }) {
                 localPending = parsed.filter(o => o.studentEmail?.toLowerCase() === user?.email?.toLowerCase() || o.studentId === user?.id);
               }
             }
-          } catch (e) {}
+          } catch (e) { }
 
           setOrders(prev => {
             const map = new Map();
@@ -80,12 +80,12 @@ export default function MyOrdersModal({ isOpen, onClose }) {
           try {
             const raw = localStorage.getItem('olaronke_cached_orders');
             if (raw) cached = JSON.parse(raw);
-          } catch (e) {}
+          } catch (e) { }
           let localPending = [];
           try {
             const raw = localStorage.getItem('olaronke_pending_offline_orders');
             if (raw) localPending = JSON.parse(raw);
-          } catch (e) {}
+          } catch (e) { }
           const studentOrders = [...cached, ...localPending].filter(o => o.studentEmail?.toLowerCase() === user?.email?.toLowerCase() || o.studentId === user?.id);
           if (studentOrders.length > 0) {
             setOrders(studentOrders);
@@ -97,12 +97,12 @@ export default function MyOrdersModal({ isOpen, onClose }) {
         try {
           const raw = localStorage.getItem('olaronke_cached_orders');
           if (raw) cached = JSON.parse(raw);
-        } catch (e) {}
+        } catch (e) { }
         let localPending = [];
         try {
           const raw = localStorage.getItem('olaronke_pending_offline_orders');
           if (raw) localPending = JSON.parse(raw);
-        } catch (e) {}
+        } catch (e) { }
         const studentOrders = [...cached, ...localPending].filter(o => o.studentEmail?.toLowerCase() === user?.email?.toLowerCase() || o.studentId === user?.id);
         if (studentOrders.length > 0 && isMounted) {
           setOrders(studentOrders);
@@ -172,7 +172,7 @@ export default function MyOrdersModal({ isOpen, onClose }) {
         className="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md animate-in fade-in duration-200"
       >
         <div className="relative w-full max-w-2xl bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl overflow-hidden text-slate-100 p-6 space-y-6">
-          
+
           <div className="flex items-center justify-between border-b border-slate-800 pb-4">
             <div>
               <h2 className="text-xl font-black text-white flex items-center gap-2">
@@ -206,15 +206,15 @@ export default function MyOrdersModal({ isOpen, onClose }) {
                 const step = getProgressStep(ord.status);
                 const isCancelled = ord.status === 'Cancelled' || Boolean(ord.isCancelled);
                 const canPrintReceipt = Boolean(
-                  ord.paymentConfirmed || 
-                  ord.status === 'Completed' || 
-                  ord.status === 'Paid' || 
+                  ord.paymentConfirmed ||
+                  ord.status === 'Completed' ||
+                  ord.status === 'Paid' ||
                   (ord.status && (ord.status.includes('Preparing') || ord.status.includes('Ready') || ord.status.includes('Confirmed')))
                 );
 
                 return (
                   <div key={ord.id} className="bg-slate-950 p-5 rounded-2xl border border-slate-800 space-y-4 shadow-lg">
-                    
+
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-3">
                       <div>
                         <div className="flex items-center gap-2">
@@ -263,7 +263,7 @@ export default function MyOrdersModal({ isOpen, onClose }) {
                         <div className="relative pt-1 pb-1">
                           {/* Stepper background line */}
                           <div className="absolute top-[18px] left-6 right-6 h-1 bg-slate-800 rounded-full z-0" />
-                          
+
                           {/* Stepper active fill line */}
                           <div
                             className="absolute top-[18px] left-6 h-1 bg-gradient-to-r from-amber-500 via-brand-orange to-emerald-500 rounded-full transition-all duration-700 z-0"
@@ -285,13 +285,12 @@ export default function MyOrdersModal({ isOpen, onClose }) {
                               return (
                                 <div key={num} className="flex flex-col items-center text-center max-w-[85px]">
                                   <div
-                                    className={`w-9 h-9 rounded-full flex items-center justify-center transition-all ${
-                                      isCurrent
-                                        ? 'bg-amber-500 text-slate-950 font-black shadow-lg shadow-amber-500/40 ring-4 ring-amber-500/20 scale-110'
-                                        : isDone
+                                    className={`w-9 h-9 rounded-full flex items-center justify-center transition-all ${isCurrent
+                                      ? 'bg-amber-500 text-slate-950 font-black shadow-lg shadow-amber-500/40 ring-4 ring-amber-500/20 scale-110'
+                                      : isDone
                                         ? 'bg-emerald-500 text-slate-950 font-black'
                                         : 'bg-slate-800 text-slate-500 border border-slate-700'
-                                    }`}
+                                      }`}
                                   >
                                     <Icon className="w-4 h-4" />
                                   </div>

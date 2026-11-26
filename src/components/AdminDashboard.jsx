@@ -1,11 +1,27 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Flame, Plus, Minus, ToggleLeft, ToggleRight, DollarSign, CheckCircle2, Clock, PackageCheck, AlertTriangle, RefreshCw, Search, ShieldCheck, User, MessageCircle, Trash2, Key, Users, MapPin, Package, UtensilsCrossed, Upload, Image as ImageIcon, Check, Edit3, X, Bell, BellRing, Smartphone, Printer, Calendar, Filter, HelpCircle, Bug, QrCode, Share2, ReceiptText, Banknote, CreditCard } from 'lucide-react';
+import { Flame, Plus, Minus, ToggleLeft, ToggleRight, DollarSign, CheckCircle2, Clock, PackageCheck, AlertTriangle, RefreshCw, Search, ShieldCheck, User, MessageCircle, Trash2, Key, Users, MapPin, Package, UtensilsCrossed, Upload, Image as ImageIcon, Check, Edit3, X, Bell, BellRing, Smartphone, Printer, Calendar, Filter, HelpCircle, Bug, QrCode, Share2, ReceiptText, Banknote, CreditCard, Building2, Home, Truck, Phone } from 'lucide-react';
 import { useSocket } from '../context/SocketContext';
 import { useAuth } from '../context/AuthContext';
 import OfficialReceiptModal from './OfficialReceiptModal';
 import QRCodeModal from './QRCodeModal';
 import { getNextDailyPickupCode, dbPut } from '../utils/offlineDb';
 import { lockScroll, unlockScroll, forceUnlockScroll } from '../utils/scrollLock';
+
+const FACULTY_LOCATIONS = [
+  'MASS Faculty',
+  'ENGINEERING Faculty',
+  'CHOKMAH house',
+  'COMPASS Faculty',
+  'LAW faculty',
+  'RAPHA(CURA house) Faculty'
+];
+
+const HOSTEL_LOCATIONS = [
+  'Clock Hall',
+  'Thomas Abraham Hall',
+  'Psalm One Hall',
+  'Maria Abraham Hall'
+];
 
 export default function AdminDashboard({ onOpenHowToUse }) {
   const { dishes, setDishes, socket, pushPermission, requestPushPermission, addNotification } = useSocket();
@@ -36,10 +52,17 @@ export default function AdminDashboard({ onOpenHowToUse }) {
   const [editingDish, setEditingDish] = useState(null);
   const [savingEdit, setSavingEdit] = useState(false);
 
-  // Walk-in POS Sale Modal State
+  // Walk-in & Phone Order POS Sale Modal State
   const [isWalkInModalOpen, setIsWalkInModalOpen] = useState(false);
   const [walkInCart, setWalkInCart] = useState([]);
+  const [walkInOrderType, setWalkInOrderType] = useState('walkin'); // 'walkin' | 'delivery'
   const [walkInCustomerName, setWalkInCustomerName] = useState('');
+  const [walkInCustomerPhone, setWalkInCustomerPhone] = useState('');
+  const [walkInDeliveryCategory, setWalkInDeliveryCategory] = useState('faculty'); // 'faculty' | 'hostel'
+  const [walkInDeliveryAddress, setWalkInDeliveryAddress] = useState(FACULTY_LOCATIONS[0]);
+  const [walkInDeliveryRoomNote, setWalkInDeliveryRoomNote] = useState('');
+  const [walkInPlateSize, setWalkInPlateSize] = useState(200); // 100 | 200 | 300
+  const [walkInPlateCount, setWalkInPlateCount] = useState(1);
   const [walkInPaymentMethod, setWalkInPaymentMethod] = useState('Cash'); // 'Cash' | 'Bank Transfer' | 'POS'
   const [walkInTakeoutPack, setWalkInTakeoutPack] = useState(true);
   const [walkInDirectHandedOver, setWalkInDirectHandedOver] = useState(true);
@@ -877,8 +900,8 @@ export default function AdminDashboard({ onOpenHowToUse }) {
     });
   };
 
-  const handleRecordWalkInSale = async (e) => {
-    e.preventDefault();
+  const handleRecordWalkInSale = async (e, andPrint = false) => {
+    if (e && e.preventDefault) e.preventDefault();
     setWalkInError('');
 
     if (walkInCart.length === 0) {
@@ -886,16 +909,40 @@ export default function AdminDashboard({ onOpenHowToUse }) {
       return;
     }
 
+    const isDelivery = walkInOrderType === 'delivery';
+    const fullDeliveryAddress = isDelivery 
+      ? `${walkInDeliveryAddress}${walkInDeliveryRoomNote.trim() ? ` - ${walkInDeliveryRoomNote.trim()}` : ''}`
+      : '';
+
+    if (isDelivery && !walkInDeliveryAddress) {
+      setWalkInError('Please select a faculty building or hostel for delivery.');
+      return;
+    }
+
     setWalkInSubmitting(true);
+    let orderToPrint = null;
     try {
-      const perPackFee = Number(vendorSettings.takeoutPrice) || 300;
-      const takeoutFee = walkInTakeoutPack ? perPackFee : 0;
+      const plateSizeVal = Number(walkInPlateSize) || 200;
+      const plateCountVal = Math.max(1, Number(walkInPlateCount) || 1);
+      const plateSizeName = plateSizeVal === 100 ? 'Small Plate (₦100)' : plateSizeVal === 200 ? 'Medium Plate (₦200)' : 'Large Plate (₦300)';
+      const takeoutFee = walkInTakeoutPack ? (plateCountVal * plateSizeVal) : 0;
+
+      const isSpecialLoc = isDelivery && (
+        fullDeliveryAddress.toLowerCase().includes('mass') || 
+        fullDeliveryAddress.toLowerCase().includes('engineering')
+      );
+      const baseDelivery = isSpecialLoc ? 700 : 500;
+      const deliveryDiscount = plateCountVal >= 2 ? 100 : 0;
+      const deliveryFee = isDelivery ? Math.max(0, baseDelivery - deliveryDiscount) : 0;
+
       const walkInItemsTotal = walkInCart.reduce((sum, i) => sum + (Number(i.price) * Number(i.scoops)), 0);
-      const walkInTotal = walkInItemsTotal + takeoutFee;
+      const walkInTotal = walkInItemsTotal + takeoutFee + deliveryFee;
+
+      const customerDisplayName = walkInCustomerName.trim() || (isDelivery ? 'Phone Caller' : 'Walk-in Cash Customer');
 
       const formattedItems = walkInCart.map(item => ({
         dishId: item.dishId,
-        dishName: `[Counter Walk-in] ${item.dishName}`,
+        dishName: isDelivery ? `[Phone Delivery] ${item.dishName}` : `[Counter Walk-in] ${item.dishName}`,
         price: item.price,
         scoops: item.scoops,
         unitType: item.unitType,
@@ -905,12 +952,19 @@ export default function AdminDashboard({ onOpenHowToUse }) {
       const payload = {
         items: formattedItems,
         includeTakeoutPack: walkInTakeoutPack,
+        plateSize: plateSizeVal,
+        plateSizeName,
+        plateCount: plateCountVal,
         takeoutFee,
-        isHostelDelivery: false,
+        deliveryFee,
+        isHostelDelivery: isDelivery,
+        hostelAddress: fullDeliveryAddress,
+        studentPhone: walkInCustomerPhone.trim(),
         isWalkInSale: true,
-        customerName: walkInCustomerName.trim() || 'Walk-in Cash Customer',
+        customerName: customerDisplayName,
+        studentName: customerDisplayName,
         paymentMethod: walkInPaymentMethod,
-        directCompleted: walkInDirectHandedOver,
+        directCompleted: isDelivery ? false : walkInDirectHandedOver,
         paymentConfirmed: true
       };
 
@@ -927,6 +981,10 @@ export default function AdminDashboard({ onOpenHowToUse }) {
 
         if (res.ok) {
           recordedOnline = true;
+          const resData = await res.json().catch(() => null);
+          if (resData?.order) {
+            orderToPrint = resData.order;
+          }
           await fetchOrdersAndStaff();
         } else {
           console.warn('Online walk-in order response status:', res.status);
@@ -943,26 +1001,29 @@ export default function AdminDashboard({ onOpenHowToUse }) {
           id: offlineOrderId,
           pickupCode: offlinePickupCode,
           studentId: 'usr-student-walkin',
-          studentName: walkInCustomerName.trim() || 'Walk-in Cash Customer',
+          studentName: customerDisplayName,
           studentEmail: 'walkin@topfaith.edu.ng',
-          studentPhone: '',
+          studentPhone: walkInCustomerPhone.trim(),
           items: formattedItems,
           includeTakeoutPack: walkInTakeoutPack,
-          plateSize: perPackFee,
-          plateSizeName: `₦${perPackFee} Plate`,
+          plateCount: plateCountVal,
+          plateSize: plateSizeVal,
+          plateSizeName,
           takeoutFee,
-          deliveryFee: 0,
-          isHostelDelivery: false,
-          hostelAddress: '',
+          deliveryFee,
+          isHostelDelivery: isDelivery,
+          hostelAddress: fullDeliveryAddress,
           totalPrice: walkInTotal,
           paymentMethod: walkInPaymentMethod,
-          status: walkInDirectHandedOver ? 'Completed' : 'Preparing',
+          status: isDelivery ? 'Preparing' : (walkInDirectHandedOver ? 'Completed' : 'Preparing'),
           paymentConfirmed: true,
           confirmedByAdmin: currentUser?.name || user?.name || 'Counter Staff',
           isWalkInSale: true,
           isOfflineOrder: true,
           createdAt: new Date().toISOString()
         };
+
+        orderToPrint = localOrder;
 
         setOrders(prev => {
           let baseList = Array.isArray(prev) && prev.length > 0 ? prev : [];
@@ -988,7 +1049,7 @@ export default function AdminDashboard({ onOpenHowToUse }) {
         if (typeof addNotification === 'function') {
           addNotification({
             id: Date.now(),
-            title: '💵 Counter Sale Saved!',
+            title: isDelivery ? '📞 Phone Delivery Order Saved!' : '💵 Counter Sale Saved!',
             message: `Recorded on this device! Will update cafeteria records when internet connects.`,
             type: 'success'
           });
@@ -997,7 +1058,7 @@ export default function AdminDashboard({ onOpenHowToUse }) {
         if (typeof addNotification === 'function') {
           addNotification({
             id: Date.now(),
-            title: '✓ Counter Sale Confirmed!',
+            title: isDelivery ? '✓ Phone Delivery Order Placed!' : '✓ Counter Sale Confirmed!',
             message: `Recorded ${walkInPaymentMethod} sale of ₦${walkInTotal.toLocaleString()}.`,
             type: 'success'
           });
@@ -1023,7 +1084,13 @@ export default function AdminDashboard({ onOpenHowToUse }) {
       setIsWalkInModalOpen(false);
       setWalkInCart([]);
       setWalkInCustomerName('');
+      setWalkInCustomerPhone('');
+      setWalkInDeliveryRoomNote('');
       forceUnlockScroll();
+
+      if (andPrint && orderToPrint) {
+        setSelectedPrintOrder(orderToPrint);
+      }
     } catch (err) {
       setWalkInError(err.message || 'Error processing sale');
     } finally {
@@ -1174,19 +1241,29 @@ export default function AdminDashboard({ onOpenHowToUse }) {
           </div>
 
           <div className="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-2 sm:gap-3 w-full lg:w-auto">
-            {/* Record Walk-in POS Sale Button */}
+            {/* Record Walk-in & Phone POS Sale Button */}
             <button
               onClick={() => {
                 setIsWalkInModalOpen(true);
                 setWalkInCart([]);
                 setWalkInError('');
                 setWalkInCustomerName('');
+                setWalkInCustomerPhone('');
+                setWalkInOrderType('walkin');
+                setWalkInDeliveryCategory('faculty');
+                setWalkInDeliveryAddress(FACULTY_LOCATIONS[0]);
+                setWalkInDeliveryRoomNote('');
+                setWalkInTakeoutPack(true);
+                setWalkInPlateSize(200);
+                setWalkInPlateCount(1);
+                setWalkInDirectHandedOver(true);
+                setWalkInPaymentMethod('Cash');
               }}
               className="flex items-center justify-center space-x-1.5 px-3.5 py-2.5 rounded-xl text-xs font-black bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-lg transition-all w-full sm:w-auto"
-              title="Record Walk-in Student Cash or Counter Sale"
+              title="Record Walk-in Cash or Phone Delivery Sale"
             >
               <ReceiptText className="w-4 h-4 shrink-0" />
-              <span className="truncate">Record Walk-in Sale</span>
+              <span className="truncate">Walk-in & Phone POS</span>
             </button>
 
             {/* Table & Counter QR Code Generator */}
@@ -1586,6 +1663,7 @@ export default function AdminDashboard({ onOpenHowToUse }) {
                       className="w-full bg-slate-950 border border-slate-700 text-white px-3 py-2 rounded-xl text-xs focus:outline-none"
                     >
                       <option value="Rice Dishes">Rice Dishes</option>
+                      <option value="Pasta & Noodles">Pasta & Noodles</option>
                       <option value="Chicken & Proteins">Chicken & Proteins</option>
                       <option value="Swallow & Soups">Swallow & Soups</option>
                       <option value="Sides & Extras">Sides & Extras</option>
@@ -2189,6 +2267,7 @@ export default function AdminDashboard({ onOpenHowToUse }) {
                     className="w-full bg-slate-950 border border-slate-700 text-white px-4 py-3 rounded-xl text-sm focus:outline-none"
                   >
                     <option value="Rice Dishes">Rice Dishes</option>
+                    <option value="Pasta & Noodles">Pasta & Noodles</option>
                     <option value="Chicken & Proteins">Chicken & Proteins</option>
                     <option value="Swallow & Soups">Swallow & Soups</option>
                     <option value="Sides & Extras">Sides & Extras</option>
@@ -2383,52 +2462,128 @@ export default function AdminDashboard({ onOpenHowToUse }) {
         />
 
         {/* Walk-in Cash / Counter Sale POS Modal */}
-        {isWalkInModalOpen && (
-          <div className="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md animate-in fade-in duration-200">
-            <div className="relative w-full max-w-2xl bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl overflow-hidden text-slate-100 flex flex-col max-h-[90vh]">
-              {/* Modal Header */}
-              <div className="bg-gradient-to-r from-emerald-600 to-teal-700 p-5 text-white flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-white/20 backdrop-blur-md flex items-center justify-center font-bold">
-                    <ReceiptText className="w-5 h-5 text-white" />
+        {isWalkInModalOpen && (() => {
+          const walkInItemsTotal = walkInCart.reduce((sum, i) => sum + (Number(i.price) * Number(i.scoops)), 0);
+          const walkInPlateSizeNum = Number(walkInPlateSize) || 200;
+          const walkInPlateCountNum = Math.max(1, Number(walkInPlateCount) || 1);
+          const walkInTakeoutTotal = walkInTakeoutPack ? (walkInPlateCountNum * walkInPlateSizeNum) : 0;
+          const isWalkInDelivery = walkInOrderType === 'delivery';
+          const walkInFullAddress = isWalkInDelivery
+            ? `${walkInDeliveryAddress}${walkInDeliveryRoomNote.trim() ? ` - ${walkInDeliveryRoomNote.trim()}` : ''}`
+            : '';
+          const isWalkInSpecialDelivery = isWalkInDelivery && (
+            walkInFullAddress.toLowerCase().includes('mass') ||
+            walkInFullAddress.toLowerCase().includes('engineering')
+          );
+          const walkInBaseDeliveryFee = isWalkInSpecialDelivery ? 700 : 500;
+          const walkInDeliveryDiscount = walkInPlateCountNum >= 2 ? 100 : 0;
+          const walkInDeliveryFee = isWalkInDelivery ? Math.max(0, walkInBaseDeliveryFee - walkInDeliveryDiscount) : 0;
+          const walkInGrandTotal = walkInItemsTotal + walkInTakeoutTotal + walkInDeliveryFee;
+
+          return (
+            <div className="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md animate-in fade-in duration-200">
+              <div className="relative w-full max-w-2xl bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl overflow-hidden text-slate-100 flex flex-col max-h-[92vh]">
+                {/* Modal Header */}
+                <div className="bg-gradient-to-r from-emerald-600 via-teal-700 to-emerald-800 p-5 text-white flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-white/20 backdrop-blur-md flex items-center justify-center font-bold">
+                      <ReceiptText className="w-5 h-5 text-white" />
+                    </div>
+                    <div>
+                      <h3 className="text-lg font-black">Cafeteria Point of Sale (POS)</h3>
+                      <p className="text-xs text-emerald-100">
+                        {isWalkInDelivery ? '📞 Phone Call Delivery Order' : '🚶 Counter Walk-in Cash Order'}
+                      </p>
+                    </div>
                   </div>
-                  <div>
-                    <h3 className="text-lg font-black">Record Counter Sale</h3>
-                    <p className="text-xs text-emerald-100">Sell food directly at the counter and deduct portions automatically</p>
-                  </div>
+                  <button
+                    onClick={() => setIsWalkInModalOpen(false)}
+                    className="p-2 rounded-xl bg-black/20 hover:bg-black/40 text-white transition-colors"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
                 </div>
-                <button
-                  onClick={() => setIsWalkInModalOpen(false)}
-                  className="p-2 rounded-xl bg-black/20 hover:bg-black/40 text-white transition-colors"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
 
-              {/* Modal Body */}
-              <div className="p-6 overflow-y-auto space-y-5 flex-1">
-                {walkInError && (
-                  <div className="p-3 bg-red-500/20 border border-red-500/40 text-red-200 text-xs font-bold rounded-xl flex items-center gap-2">
-                    <AlertTriangle className="w-4 h-4 shrink-0 text-red-400" />
-                    <span>{walkInError}</span>
+                {/* Modal Body */}
+                <div className="p-6 overflow-y-auto space-y-5 flex-1">
+                  {walkInError && (
+                    <div className="p-3 bg-red-500/20 border border-red-500/40 text-red-200 text-xs font-bold rounded-xl flex items-center gap-2">
+                      <AlertTriangle className="w-4 h-4 shrink-0 text-red-400" />
+                      <span>{walkInError}</span>
+                    </div>
+                  )}
+
+                  {/* Mode Selector: Walk-in vs Phone Call Delivery */}
+                  <div className="bg-slate-950 p-1.5 rounded-2xl border border-slate-800 grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setWalkInOrderType('walkin');
+                        setWalkInDirectHandedOver(true);
+                      }}
+                      className={`py-2.5 px-3 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-2 ${
+                        walkInOrderType === 'walkin'
+                          ? 'bg-gradient-to-r from-emerald-500 to-teal-600 text-slate-950 shadow-md font-black'
+                          : 'text-slate-400 hover:text-white hover:bg-slate-900'
+                      }`}
+                    >
+                      <span>🚶 Counter Walk-in</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setWalkInOrderType('delivery');
+                        setWalkInDirectHandedOver(false);
+                      }}
+                      className={`py-2.5 px-3 rounded-xl text-xs font-black transition-all flex items-center justify-center gap-2 ${
+                        walkInOrderType === 'delivery'
+                          ? 'bg-gradient-to-r from-brand-orange to-amber-500 text-slate-950 shadow-md font-black'
+                          : 'text-slate-400 hover:text-white hover:bg-slate-900'
+                      }`}
+                    >
+                      <Phone className="w-3.5 h-3.5" />
+                      <span>📞 Phone Delivery Order</span>
+                    </button>
                   </div>
-                )}
 
-                {/* Customer Name & Payment Method Row */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-extrabold text-slate-300 mb-1">
-                      Customer Name or Note (Optional):
-                    </label>
-                    <input
-                      type="text"
-                      value={walkInCustomerName}
-                      onChange={(e) => setWalkInCustomerName(e.target.value)}
-                      placeholder="e.g. Student in Blue / Chisom"
-                      className="w-full bg-slate-950 border border-slate-700 focus:border-emerald-500 text-white px-3.5 py-2.5 rounded-xl text-xs focus:outline-none"
-                    />
+                  {/* Phone Delivery Banner */}
+                  {isWalkInDelivery && (
+                    <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-2xl text-amber-300 text-xs flex items-center gap-2">
+                      <Truck className="w-4 h-4 shrink-0 text-amber-400" />
+                      <span><strong>Phone Order Mode:</strong> Delivery fee is added automatically, and the order will be tracked for rider dispatch!</span>
+                    </div>
+                  )}
+
+                  {/* Customer Information Row */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-extrabold text-slate-300 mb-1">
+                        {isWalkInDelivery ? 'Caller / Student Name *' : 'Customer Name or Note (Optional)'}:
+                      </label>
+                      <input
+                        type="text"
+                        value={walkInCustomerName}
+                        onChange={(e) => setWalkInCustomerName(e.target.value)}
+                        placeholder={isWalkInDelivery ? 'e.g. Chisom (Caller)' : 'e.g. Student in Blue / Chisom'}
+                        className="w-full bg-slate-950 border border-slate-700 focus:border-emerald-500 text-white px-3.5 py-2 rounded-xl text-xs focus:outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-extrabold text-slate-300 mb-1">
+                        {isWalkInDelivery ? 'Caller Phone Number *' : 'Phone Number (Optional)'}:
+                      </label>
+                      <input
+                        type="tel"
+                        value={walkInCustomerPhone}
+                        onChange={(e) => setWalkInCustomerPhone(e.target.value)}
+                        placeholder="e.g. 0812 345 6789"
+                        className="w-full bg-slate-950 border border-slate-700 focus:border-emerald-500 text-white px-3.5 py-2 rounded-xl text-xs focus:outline-none"
+                      />
+                    </div>
                   </div>
 
+                  {/* Payment Method Selector */}
                   <div>
                     <label className="block text-xs font-extrabold text-slate-300 mb-1">
                       Payment Method:
@@ -2450,155 +2605,336 @@ export default function AdminDashboard({ onOpenHowToUse }) {
                       ))}
                     </div>
                   </div>
-                </div>
 
-                {/* Dish Selector Section */}
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-extrabold text-slate-300 flex items-center gap-1.5">
-                      <Flame className="w-4 h-4 text-brand-orange" /> Tap Dishes to Add to Sale:
-                    </label>
-                    <input
-                      type="text"
-                      value={walkInSearch}
-                      onChange={(e) => setWalkInSearch(e.target.value)}
-                      placeholder="Filter dishes..."
-                      className="bg-slate-950 border border-slate-800 text-white px-2.5 py-1.5 rounded-lg text-xs focus:outline-none focus:border-emerald-500"
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-48 overflow-y-auto p-1 bg-slate-950/60 rounded-2xl border border-slate-800">
-                    {dishes
-                      .filter(d => !walkInSearch || d.name.toLowerCase().includes(walkInSearch.toLowerCase()))
-                      .map(dish => {
-                        const inCart = walkInCart.find(i => i.dishId === dish.id);
-                        const isOutOfStock = dish.scoopsLeft <= 0;
-                        return (
+                  {/* Delivery Location Section (Only for Phone Delivery Orders) */}
+                  {isWalkInDelivery && (
+                    <div className="p-4 bg-slate-950 rounded-2xl border border-amber-500/30 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <label className="text-xs font-extrabold text-amber-300 flex items-center gap-1.5">
+                          <MapPin className="w-4 h-4 text-brand-orange" /> Delivery Destination:
+                        </label>
+                        <div className="flex items-center gap-1 bg-slate-900 p-1 rounded-xl border border-slate-800 text-[11px]">
                           <button
-                            key={dish.id}
                             type="button"
-                            disabled={isOutOfStock}
-                            onClick={() => handleAddWalkInDish(dish)}
-                            className={`p-2 rounded-xl border text-left transition-all relative ${
-                              isOutOfStock
-                                ? 'opacity-40 border-slate-800 bg-slate-950 cursor-not-allowed'
-                                : inCart
-                                ? 'bg-emerald-500/20 border-emerald-500 text-white'
-                                : 'bg-slate-900 border-slate-800 hover:border-slate-700 text-slate-300'
+                            onClick={() => {
+                              setWalkInDeliveryCategory('faculty');
+                              setWalkInDeliveryAddress(FACULTY_LOCATIONS[0]);
+                            }}
+                            className={`px-2.5 py-1 rounded-lg font-bold transition-all ${
+                              walkInDeliveryCategory === 'faculty'
+                                ? 'bg-amber-500 text-slate-950'
+                                : 'text-slate-400 hover:text-white'
                             }`}
                           >
-                            <p className="text-xs font-bold line-clamp-1">{dish.name}</p>
-                            <div className="flex items-center justify-between mt-1 text-xs">
-                              <span className="font-mono text-emerald-400 font-extrabold">₦{Number(dish.price).toLocaleString()}</span>
-                              <span className={`text-xs font-bold ${dish.scoopsLeft < 5 ? 'text-red-400' : 'text-slate-400'}`}>
-                                {dish.scoopsLeft} left
-                              </span>
-                            </div>
-                            {inCart && (
-                              <span className="absolute -top-1.5 -right-1.5 bg-emerald-500 text-slate-950 font-black text-xs w-5 h-5 rounded-full flex items-center justify-center border-2 border-slate-900">
-                                {inCart.scoops}
-                              </span>
-                            )}
+                            🏢 Faculty (₦700/500)
                           </button>
-                        );
-                      })}
-                  </div>
-                </div>
-
-                {/* Items in Cart Summary Table */}
-                {walkInCart.length > 0 && (
-                  <div className="space-y-2 bg-slate-950 p-3.5 rounded-2xl border border-slate-800">
-                    <p className="text-xs font-black uppercase text-slate-200 tracking-wider">
-                      Selected Items ({walkInCart.reduce((sum, i) => sum + i.scoops, 0)} portions):
-                    </p>
-                    <div className="space-y-1.5 max-h-36 overflow-y-auto">
-                      {walkInCart.map(item => (
-                        <div key={item.dishId} className="flex items-center justify-between text-xs bg-slate-900/80 p-2 rounded-xl">
-                          <span className="font-bold text-white truncate max-w-[200px]">{item.dishName}</span>
-                          <div className="flex items-center gap-3">
-                            <span className="font-mono text-emerald-300 font-bold">₦{(item.price * item.scoops).toLocaleString()}</span>
-                            <div className="flex items-center gap-1.5 bg-slate-950 rounded-lg p-0.5 border border-slate-800">
-                              <button
-                                type="button"
-                                onClick={() => handleUpdateWalkInScoops(item.dishId, -1)}
-                                className="w-5 h-5 flex items-center justify-center text-slate-400 hover:text-white"
-                              >
-                                -
-                              </button>
-                              <span className="text-xs font-mono font-black text-white px-1">{item.scoops}</span>
-                              <button
-                                type="button"
-                                onClick={() => handleUpdateWalkInScoops(item.dishId, 1)}
-                                className="w-5 h-5 flex items-center justify-center text-slate-400 hover:text-white"
-                              >
-                                +
-                              </button>
-                            </div>
-                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setWalkInDeliveryCategory('hostel');
+                              setWalkInDeliveryAddress(HOSTEL_LOCATIONS[0]);
+                            }}
+                            className={`px-2.5 py-1 rounded-lg font-bold transition-all ${
+                              walkInDeliveryCategory === 'hostel'
+                                ? 'bg-amber-500 text-slate-950'
+                                : 'text-slate-400 hover:text-white'
+                            }`}
+                          >
+                            🏠 Hostels (₦500)
+                          </button>
                         </div>
-                      ))}
+                      </div>
+
+                      {/* Location Quick Select Buttons */}
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                        {(walkInDeliveryCategory === 'faculty' ? FACULTY_LOCATIONS : HOSTEL_LOCATIONS).map(loc => {
+                          const isSpecial = loc.toLowerCase().includes('mass') || loc.toLowerCase().includes('engineering');
+                          const baseFee = isSpecial ? 700 : 500;
+                          const fee = walkInPlateCountNum >= 2 ? baseFee - 100 : baseFee;
+                          const isSelected = walkInDeliveryAddress === loc;
+                          return (
+                            <button
+                              key={loc}
+                              type="button"
+                              onClick={() => setWalkInDeliveryAddress(loc)}
+                              className={`p-2 rounded-xl text-left border transition-all text-xs ${
+                                isSelected
+                                  ? 'bg-amber-500 text-slate-950 border-amber-400 font-black shadow-md'
+                                  : 'bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-700'
+                              }`}
+                            >
+                              <p className="font-bold truncate">{loc}</p>
+                              <p className={`text-[11px] ${isSelected ? 'text-slate-900 font-extrabold' : 'text-amber-400'}`}>
+                                ₦{fee}
+                              </p>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {/* Room No. / Landmark Note */}
+                      <div>
+                        <input
+                          type="text"
+                          value={walkInDeliveryRoomNote}
+                          onChange={(e) => setWalkInDeliveryRoomNote(e.target.value)}
+                          placeholder="Room No. / Office / Landmark (e.g. Room 204 or Ground Floor Entrance)"
+                          className="w-full bg-slate-900 border border-slate-800 focus:border-amber-500 text-white px-3 py-2 rounded-xl text-xs focus:outline-none"
+                        />
+                      </div>
+
+                      {/* Delivery Fee Calculation Badge */}
+                      <div className="flex items-center justify-between text-xs pt-1 border-t border-slate-800/80">
+                        <span className="text-slate-400">Calculated Delivery Fee:</span>
+                        <div className="text-right">
+                          <span className="font-mono font-black text-amber-400 text-sm">
+                            ₦{walkInDeliveryFee.toLocaleString()}
+                          </span>
+                          {walkInPlateCountNum >= 2 && (
+                            <span className="block text-[10px] text-emerald-400 font-bold">
+                              🎁 ₦100 multi-plate discount applied!
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Dish Selector Section */}
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-extrabold text-slate-300 flex items-center gap-1.5">
+                        <Flame className="w-4 h-4 text-brand-orange" /> Tap Dishes to Add to Order:
+                      </label>
+                      <input
+                        type="text"
+                        value={walkInSearch}
+                        onChange={(e) => setWalkInSearch(e.target.value)}
+                        placeholder="Filter menu..."
+                        className="bg-slate-950 border border-slate-800 text-white px-2.5 py-1.5 rounded-lg text-xs focus:outline-none focus:border-emerald-500"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-48 overflow-y-auto p-1 bg-slate-950/60 rounded-2xl border border-slate-800">
+                      {dishes
+                        .filter(d => !walkInSearch || d.name.toLowerCase().includes(walkInSearch.toLowerCase()))
+                        .map(dish => {
+                          const inCart = walkInCart.find(i => i.dishId === dish.id);
+                          const isOutOfStock = dish.scoopsLeft <= 0;
+                          return (
+                            <button
+                              key={dish.id}
+                              type="button"
+                              disabled={isOutOfStock}
+                              onClick={() => handleAddWalkInDish(dish)}
+                              className={`p-2 rounded-xl border text-left transition-all relative ${
+                                isOutOfStock
+                                  ? 'opacity-40 border-slate-800 bg-slate-950 cursor-not-allowed'
+                                  : inCart
+                                  ? 'bg-emerald-500/20 border-emerald-500 text-white'
+                                  : 'bg-slate-900 border-slate-800 hover:border-slate-700 text-slate-300'
+                              }`}
+                            >
+                              <p className="text-xs font-bold line-clamp-1">{dish.name}</p>
+                              <div className="flex items-center justify-between mt-1 text-xs">
+                                <span className="font-mono text-emerald-400 font-extrabold">₦{Number(dish.price).toLocaleString()}</span>
+                                <span className={`text-xs font-bold ${dish.scoopsLeft < 5 ? 'text-red-400' : 'text-slate-400'}`}>
+                                  {dish.scoopsLeft} left
+                                </span>
+                              </div>
+                              {inCart && (
+                                <span className="absolute -top-1.5 -right-1.5 bg-emerald-500 text-slate-950 font-black text-xs w-5 h-5 rounded-full flex items-center justify-center border-2 border-slate-900">
+                                  {inCart.scoops}
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
                     </div>
                   </div>
-                )}
 
-                {/* Options: Takeout Pack & Handover */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                  <label className="flex items-center gap-2 p-3 bg-slate-950 rounded-xl border border-slate-800 cursor-pointer text-xs font-bold text-slate-300">
-                    <input
-                      type="checkbox"
-                      checked={walkInTakeoutPack}
-                      onChange={(e) => setWalkInTakeoutPack(e.target.checked)}
-                      className="rounded accent-emerald-500 w-4 h-4"
-                    />
-                    <span>Add Takeout Pack (+₦{vendorSettings.takeoutPrice || 300})</span>
-                  </label>
+                  {/* Items in Order Summary Table */}
+                  {walkInCart.length > 0 && (
+                    <div className="space-y-2 bg-slate-950 p-3.5 rounded-2xl border border-slate-800">
+                      <p className="text-xs font-black uppercase text-slate-200 tracking-wider">
+                        Selected Items ({walkInCart.reduce((sum, i) => sum + i.scoops, 0)} portions):
+                      </p>
+                      <div className="space-y-1.5 max-h-36 overflow-y-auto">
+                        {walkInCart.map(item => (
+                          <div key={item.dishId} className="flex items-center justify-between text-xs bg-slate-900/80 p-2 rounded-xl">
+                            <span className="font-bold text-white truncate max-w-[200px]">{item.dishName}</span>
+                            <div className="flex items-center gap-3">
+                              <span className="font-mono text-emerald-300 font-bold">₦{(item.price * item.scoops).toLocaleString()}</span>
+                              <div className="flex items-center gap-1.5 bg-slate-950 rounded-lg p-0.5 border border-slate-800">
+                                <button
+                                  type="button"
+                                  onClick={() => handleUpdateWalkInScoops(item.dishId, -1)}
+                                  className="w-5 h-5 flex items-center justify-center text-slate-400 hover:text-white"
+                                >
+                                  -
+                                </button>
+                                <span className="text-xs font-mono font-black text-white px-1">{item.scoops}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleUpdateWalkInScoops(item.dishId, 1)}
+                                  className="w-5 h-5 flex items-center justify-center text-slate-400 hover:text-white"
+                                >
+                                  +
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
 
-                  <label className="flex items-center gap-2 p-3 bg-slate-950 rounded-xl border border-slate-800 cursor-pointer text-xs font-bold text-slate-300">
-                    <input
-                      type="checkbox"
-                      checked={walkInDirectHandedOver}
-                      onChange={(e) => setWalkInDirectHandedOver(e.target.checked)}
-                      className="rounded accent-emerald-500 w-4 h-4"
-                    />
-                    <span>Immediately Handed Over (Complete)</span>
-                  </label>
+                  {/* Plate Size & Multi-Plate Quantity Section */}
+                  <div className="p-4 bg-slate-950 rounded-2xl border border-slate-800 space-y-3">
+                    <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-200">
+                      <input
+                        type="checkbox"
+                        checked={walkInTakeoutPack}
+                        onChange={(e) => setWalkInTakeoutPack(e.target.checked)}
+                        className="rounded accent-emerald-500 w-4 h-4"
+                      />
+                      <span>Include Takeout Container / Packaging</span>
+                    </label>
+
+                    {walkInTakeoutPack && (
+                      <div className="space-y-3 pt-2 border-t border-slate-800/80">
+                        {/* Plate Size Selector */}
+                        <div>
+                          <label className="block text-[11px] font-black uppercase tracking-wider text-slate-400 mb-1.5">
+                            Select Plate Size:
+                          </label>
+                          <div className="grid grid-cols-3 gap-2">
+                            {[
+                              { label: 'Small', price: 100 },
+                              { label: 'Medium', price: 200 },
+                              { label: 'Large', price: 300 }
+                            ].map(sz => (
+                              <button
+                                key={sz.price}
+                                type="button"
+                                onClick={() => setWalkInPlateSize(sz.price)}
+                                className={`py-2 px-2 rounded-xl text-xs font-bold border transition-all text-center ${
+                                  walkInPlateSize === sz.price
+                                    ? 'bg-emerald-500 text-slate-950 border-emerald-400 font-black shadow-md'
+                                    : 'bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-700'
+                                }`}
+                              >
+                                <span>{sz.label}</span>
+                                <span className="block text-[11px] font-mono mt-0.5 opacity-90">₦{sz.price}</span>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        {/* Plate Quantity Stepper */}
+                        <div className="flex items-center justify-between bg-slate-900 p-2.5 rounded-xl border border-slate-800">
+                          <div>
+                            <span className="text-xs font-bold text-slate-200 block">Number of Plates:</span>
+                            <span className="text-[11px] text-slate-400">
+                              e.g. ₦3,000 noodles needing 2 plates
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2 bg-slate-950 p-1 rounded-lg border border-slate-800">
+                            <button
+                              type="button"
+                              onClick={() => setWalkInPlateCount(prev => Math.max(1, prev - 1))}
+                              className="w-7 h-7 flex items-center justify-center rounded bg-slate-800 hover:bg-slate-700 text-white font-bold text-sm"
+                            >
+                              -
+                            </button>
+                            <span className="text-sm font-mono font-black text-emerald-400 px-2 min-w-[24px] text-center">
+                              {walkInPlateCount}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setWalkInPlateCount(prev => prev + 1)}
+                              className="w-7 h-7 flex items-center justify-center rounded bg-slate-800 hover:bg-slate-700 text-white font-bold text-sm"
+                            >
+                              +
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Plate Subtotal Calculation Line */}
+                        <div className="flex items-center justify-between text-xs text-slate-300 pt-0.5">
+                          <span>Takeout Plates Fee:</span>
+                          <span className="font-mono font-bold text-emerald-300">
+                            {walkInPlateCount} × ₦{walkInPlateSize} = ₦{walkInTakeoutTotal.toLocaleString()}
+                          </span>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Immediate Handover checkbox (for walk-ins only) */}
+                    {!isWalkInDelivery && (
+                      <div className="pt-2 border-t border-slate-800/80">
+                        <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-300">
+                          <input
+                            type="checkbox"
+                            checked={walkInDirectHandedOver}
+                            onChange={(e) => setWalkInDirectHandedOver(e.target.checked)}
+                            className="rounded accent-emerald-500 w-4 h-4"
+                          />
+                          <span>Immediately Handed Over (Mark as Completed)</span>
+                        </label>
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </div>
 
-              {/* Modal Footer with Total & Submit */}
-              <div className="p-5 bg-slate-950 border-t border-slate-800 flex items-center justify-between">
-                <div>
-                  <span className="text-xs font-extrabold text-slate-200 uppercase block">Grand Total:</span>
-                  <span className="text-2xl font-black text-emerald-400">
-                    ₦{(
-                      walkInCart.reduce((sum, i) => sum + (i.price * i.scoops), 0) +
-                      (walkInTakeoutPack ? (Number(vendorSettings.takeoutPrice) || 300) : 0)
-                    ).toLocaleString()}
-                  </span>
-                </div>
+                {/* Modal Footer with Live Recalculations & Actions */}
+                <div className="p-5 bg-slate-950 border-t border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-4">
+                  <div>
+                    <div className="flex items-center gap-2 text-xs text-slate-400">
+                      <span>Meals: ₦{walkInItemsTotal.toLocaleString()}</span>
+                      {walkInTakeoutPack && <span>• Plates: ₦{walkInTakeoutTotal.toLocaleString()}</span>}
+                      {isWalkInDelivery && <span>• Delivery: ₦{walkInDeliveryFee.toLocaleString()}</span>}
+                    </div>
+                    <div className="flex items-baseline gap-2">
+                      <span className="text-xs font-black text-slate-300 uppercase">Total:</span>
+                      <span className="text-2xl font-black text-emerald-400">
+                        ₦{walkInGrandTotal.toLocaleString()}
+                      </span>
+                    </div>
+                  </div>
 
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setIsWalkInModalOpen(false)}
-                    className="px-4 py-2.5 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-300 transition-colors"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    disabled={walkInSubmitting || walkInCart.length === 0}
-                    onClick={handleRecordWalkInSale}
-                    className="px-6 py-2.5 rounded-xl text-xs font-black bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-slate-950 shadow-lg transition-all disabled:opacity-50 flex items-center gap-2"
-                  >
-                    <ReceiptText className="w-4 h-4" />
-                    <span>{walkInSubmitting ? 'Recording...' : 'Confirm Sale & Deduct'}</span>
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
+                    <button
+                      type="button"
+                      onClick={() => setIsWalkInModalOpen(false)}
+                      className="px-3.5 py-2.5 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-300 transition-colors"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      disabled={walkInSubmitting || walkInCart.length === 0}
+                      onClick={(e) => handleRecordWalkInSale(e, false)}
+                      className="px-4 py-2.5 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 transition-all disabled:opacity-50 flex items-center gap-1.5"
+                    >
+                      <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                      <span>{walkInSubmitting ? 'Recording...' : 'Confirm Sale Only'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={walkInSubmitting || walkInCart.length === 0}
+                      onClick={(e) => handleRecordWalkInSale(e, true)}
+                      className="px-5 py-2.5 rounded-xl text-xs font-black bg-gradient-to-r from-emerald-500 via-teal-500 to-emerald-600 hover:from-emerald-400 hover:to-teal-400 text-slate-950 shadow-lg transition-all disabled:opacity-50 flex items-center gap-2"
+                    >
+                      <Printer className="w-4 h-4" />
+                      <span>{walkInSubmitting ? 'Processing...' : 'Confirm & Print Receipt'}</span>
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
       </div>
     </div>
