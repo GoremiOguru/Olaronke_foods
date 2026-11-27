@@ -4,7 +4,7 @@ import { useSocket } from '../context/SocketContext';
 import { useAuth } from '../context/AuthContext';
 import OfficialReceiptModal from './OfficialReceiptModal';
 import QRCodeModal from './QRCodeModal';
-import { getNextDailyPickupCode, dbPut } from '../utils/offlineDb';
+import { getNextDailyPickupCode, dbPut, dbDelete } from '../utils/offlineDb';
 import { lockScroll, unlockScroll, forceUnlockScroll } from '../utils/scrollLock';
 
 const FACULTY_LOCATIONS = [
@@ -598,7 +598,8 @@ export default function AdminDashboard({ onOpenHowToUse }) {
     setDishes(prev => {
       const updated = prev.map(d => d.id === editingDish.id ? { ...d, ...editedPayload } : d);
       try {
-        dbPut('dishes', newDishItem);
+        const item = updated.find(d => d.id === editingDish.id);
+        if (item) dbPut('dishes', item);
         localStorage.setItem('olaronke_custom_dishes', JSON.stringify(updated));
       } catch (e) {}
       return updated;
@@ -626,7 +627,8 @@ export default function AdminDashboard({ onOpenHowToUse }) {
     setDishes(prev => {
       const updated = prev.map(d => d.id === dishId ? { ...d, scoopsLeft: validScoops, isAvailable: isAvail } : d);
       try {
-        dbPut('dishes', newDishItem);
+        const item = updated.find(d => d.id === dishId);
+        if (item) dbPut('dishes', item);
         localStorage.setItem('olaronke_custom_dishes', JSON.stringify(updated));
       } catch (e) {}
       return updated;
@@ -653,7 +655,8 @@ export default function AdminDashboard({ onOpenHowToUse }) {
     setDishes(prev => {
       const updated = prev.map(d => d.id === dishId ? { ...d, isAvailable: nextState, scoopsLeft: updatedScoops } : d);
       try {
-        dbPut('dishes', newDishItem);
+        const item = updated.find(d => d.id === dishId);
+        if (item) dbPut('dishes', item);
         localStorage.setItem('olaronke_custom_dishes', JSON.stringify(updated));
       } catch (e) {}
       return updated;
@@ -677,7 +680,8 @@ export default function AdminDashboard({ onOpenHowToUse }) {
     setDishes(prev => {
       const updated = prev.map(d => d.id === dishId ? { ...d, price: priceNum } : d);
       try {
-        dbPut('dishes', newDishItem);
+        const item = updated.find(d => d.id === dishId);
+        if (item) dbPut('dishes', item);
         localStorage.setItem('olaronke_custom_dishes', JSON.stringify(updated));
       } catch (e) {}
       return updated;
@@ -705,7 +709,7 @@ export default function AdminDashboard({ onOpenHowToUse }) {
     setDishes(prev => {
       const updated = prev.filter(d => d.id !== dishId);
       try {
-        dbPut('dishes', newDishItem);
+        if (typeof dbDelete === 'function') dbDelete('dishes', dishId);
         localStorage.setItem('olaronke_custom_dishes', JSON.stringify(updated));
       } catch (e) {}
       return updated;
@@ -2507,6 +2511,7 @@ export default function AdminDashboard({ onOpenHowToUse }) {
           const walkInTakeoutTotal = walkInTakeoutPack ? (walkInPlateCountNum * walkInPlateSizeNum) : 0;
           const isPhoneOrder = walkInOrderType === 'phone';
           const isDelivery = isPhoneOrder && walkInPhoneFulfillment === 'delivery';
+          const isWalkInDelivery = isDelivery;
           const isPhoneReservation = isPhoneOrder && walkInPhoneFulfillment === 'pickup';
 
           const walkInFullAddress = isDelivery
@@ -2725,7 +2730,7 @@ export default function AdminDashboard({ onOpenHowToUse }) {
                   </div>
 
                   {/* Delivery Location Section (Only for Phone Delivery Orders) */}
-                  {isWalkInDelivery && (
+                  {isDelivery && (
                     <div className="p-4 bg-slate-950 rounded-2xl border border-amber-500/30 space-y-3">
                       <div className="flex items-center justify-between">
                         <label className="text-xs font-extrabold text-amber-300 flex items-center gap-1.5">
