@@ -759,6 +759,7 @@ app.post(['/api/orders', '/orders'], authenticateOrderRequest, async (req, res) 
     status,
     paymentConfirmed,
     confirmedByAdmin: isWalkInSale ? req.user.name : null,
+    isWalkInSale,
     isOfflineOrder: Boolean(req.body.isOfflineOrder),
     isCancelled: false,
     createdAt: new Date().toISOString()

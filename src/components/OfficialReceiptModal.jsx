@@ -2,17 +2,45 @@ import React, { useEffect } from 'react';
 import { X, Printer, Copy, Check } from 'lucide-react';
 import { lockScroll, unlockScroll, forceUnlockScroll } from '../utils/scrollLock';
 
-export default function OfficialReceiptModal({ order, onClose }) {
+export default function OfficialReceiptModal({ order, onClose, autoPrint = false }) {
   const [copied, setCopied] = React.useState(false);
-
-  if (!order) return null;
+  const lastAutoPrintedIdRef = React.useRef(null);
+  const onCloseRef = React.useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
+    if (!order) return;
     lockScroll();
     return () => {
       unlockScroll();
     };
-  }, []);
+  }, [order]);
+
+  useEffect(() => {
+    if (!order || !autoPrint) return;
+    const orderKey = order.id || order.pickupCode || 'print';
+    if (lastAutoPrintedIdRef.current === orderKey) return;
+    lastAutoPrintedIdRef.current = orderKey;
+
+    const handleAfterPrint = () => {
+      window.removeEventListener('afterprint', handleAfterPrint);
+      unlockScroll();
+      if (typeof onCloseRef.current === 'function') onCloseRef.current();
+    };
+
+    window.addEventListener('afterprint', handleAfterPrint);
+
+    const timer = setTimeout(() => {
+      window.print();
+    }, 150);
+
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('afterprint', handleAfterPrint);
+    };
+  }, [order?.id, order?.pickupCode, autoPrint]);
+
+  if (!order) return null;
 
   const handleClose = () => {
     unlockScroll();
@@ -78,7 +106,7 @@ export default function OfficialReceiptModal({ order, onClose }) {
       onClick={(e) => {
         if (e.target === e.currentTarget) handleClose();
       }}
-      className="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md animate-in fade-in duration-200 print-active-receipt"
+      className="fixed inset-0 z-[60] overflow-y-auto flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md animate-in fade-in duration-200 print-active-receipt"
     >
       
       {/* Outer Modal Container */}
@@ -102,7 +130,13 @@ export default function OfficialReceiptModal({ order, onClose }) {
           <p className="text-xs text-slate-700 font-medium">07032739252</p>
           <div className="pt-0.5">
             <span className="inline-block px-2 py-0.5 text-xs font-black uppercase tracking-wider text-slate-950 border border-slate-950 rounded print:text-sm">
-              {order.isHostelDelivery ? 'DELIVERY ORDER RECEIPT' : order.isWalkInSale ? 'WALK-IN ORDER RECEIPT' : 'STUDENT ORDER RECEIPT'}
+              {order.isHostelDelivery
+                ? 'DELIVERY ORDER RECEIPT'
+                : order.isPhoneReservation
+                ? 'PHONE RESERVATION RECEIPT'
+                : order.isWalkInSale
+                ? 'WALK-IN ORDER RECEIPT'
+                : 'STUDENT ORDER RECEIPT'}
             </span>
           </div>
         </div>

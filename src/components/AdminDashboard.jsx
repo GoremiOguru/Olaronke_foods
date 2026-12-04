@@ -42,6 +42,7 @@ export default function AdminDashboard({ onOpenHowToUse }) {
   const [dateFilter, setDateFilter] = useState('all'); // 'all', 'today', 'week', 'month'
   const [statusFilter, setStatusFilter] = useState('all'); // 'all', 'Pending Payment Verification', 'Preparing', 'Ready for Pickup', 'Completed', 'Cancelled'
   const [selectedPrintOrder, setSelectedPrintOrder] = useState(null);
+  const [autoPrintReceipt, setAutoPrintReceipt] = useState(false);
   const [dishSearch, setDishSearch] = useState('');
   const [deletingDishId, setDeletingDishId] = useState(null);
 
@@ -1005,10 +1006,47 @@ export default function AdminDashboard({ onOpenHowToUse }) {
         if (res.ok) {
           recordedOnline = true;
           const resData = await res.json().catch(() => null);
-          if (resData?.order) {
-            orderToPrint = resData.order;
+          const createdOrder = resData?.order || (resData?.id ? resData : null);
+          if (createdOrder) {
+            orderToPrint = {
+              ...createdOrder,
+              plateCount: createdOrder.plateCount ?? plateCountVal,
+              plateSize: createdOrder.plateSize ?? plateSizeVal,
+              plateSizeName: createdOrder.plateSizeName || plateSizeName,
+              isWalkInSale: true,
+              isPhoneReservation: Boolean(createdOrder.isPhoneReservation ?? isPhoneReservation),
+              isHostelDelivery: Boolean(createdOrder.isHostelDelivery ?? isDelivery),
+              studentName: createdOrder.studentName || customerDisplayName,
+              studentPhone: createdOrder.studentPhone || walkInCustomerPhone.trim()
+            };
+          } else {
+            const fallbackPickupCode = await getNextDailyPickupCode();
+            orderToPrint = {
+              id: `WALK-${Date.now().toString().slice(-4)}`,
+              pickupCode: fallbackPickupCode,
+              studentName: customerDisplayName,
+              studentPhone: walkInCustomerPhone.trim(),
+              items: formattedItems,
+              includeTakeoutPack: walkInTakeoutPack,
+              plateCount: plateCountVal,
+              plateSize: plateSizeVal,
+              plateSizeName,
+              takeoutFee,
+              deliveryFee,
+              isHostelDelivery: isDelivery,
+              isPhoneReservation,
+              hostelAddress: fullDeliveryAddress,
+              scheduledTime: isPhoneReservation && walkInPickupTimeNote.trim() ? walkInPickupTimeNote.trim() : null,
+              totalPrice: walkInTotal,
+              paymentMethod: walkInPaymentMethod,
+              status: (isDelivery || isPhoneReservation) ? 'Preparing' : (walkInDirectHandedOver ? 'Completed' : 'Preparing'),
+              paymentConfirmed: true,
+              isWalkInSale: true,
+              createdAt: new Date().toISOString()
+            };
           }
-          await fetchOrdersAndStaff();
+          // Refresh orders list in background so print triggers immediately without lag
+          fetchOrdersAndStaff();
         } else {
           console.warn('Online walk-in order response status:', res.status);
         }
@@ -1114,16 +1152,21 @@ export default function AdminDashboard({ onOpenHowToUse }) {
         return updated;
       });
 
-      setIsWalkInModalOpen(false);
+      // Reset POS fields for the next customer
       setWalkInCart([]);
       setWalkInCustomerName('');
       setWalkInCustomerPhone('');
       setWalkInDeliveryRoomNote('');
       setWalkInPickupTimeNote('');
-      forceUnlockScroll();
+      setWalkInPlateCount(1);
 
       if (andPrint && orderToPrint) {
+        // Keep the POS modal open in the background and trigger immediate printing
+        setAutoPrintReceipt(true);
         setSelectedPrintOrder(orderToPrint);
+      } else {
+        setIsWalkInModalOpen(false);
+        forceUnlockScroll();
       }
     } catch (err) {
       setWalkInError(err.message || 'Error processing sale');
@@ -2126,9 +2169,13 @@ export default function AdminDashboard({ onOpenHowToUse }) {
         {selectedPrintOrder && (
           <OfficialReceiptModal
             order={selectedPrintOrder}
+            autoPrint={autoPrintReceipt}
             onClose={() => {
               setSelectedPrintOrder(null);
-              forceUnlockScroll();
+              setAutoPrintReceipt(false);
+              if (!isWalkInModalOpen) {
+                forceUnlockScroll();
+              }
             }}
           />
         )}
@@ -2528,7 +2575,7 @@ export default function AdminDashboard({ onOpenHowToUse }) {
           const walkInGrandTotal = walkInItemsTotal + walkInTakeoutTotal + walkInDeliveryFee;
 
           return (
-            <div className="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md animate-in fade-in duration-200">
+            <div className="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md animate-in fade-in duration-200 print:hidden">
               <div className="relative w-full max-w-2xl bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl overflow-hidden text-slate-100 flex flex-col max-h-[92vh]">
                 {/* Modal Header */}
                 <div className="bg-gradient-to-r from-emerald-600 via-teal-700 to-emerald-800 p-5 text-white flex items-center justify-between">

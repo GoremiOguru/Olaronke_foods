@@ -523,7 +523,7 @@ app.post('/api/orders', authenticateOrderRequest, (req, res) => {
     }
   });
 
-  const activePlatesCount = Math.max(1, new Set(sanitizedItems.map(i => i.plateNumber || 1)).size);
+  const activePlatesCount = req.body.plateCount ? Math.max(1, Number(req.body.plateCount)) : Math.max(1, new Set(sanitizedItems.map(i => i.plateNumber || 1)).size);
   const perPackPrice = Number(plateSize) || db.settings.takeoutPrice || 300;
   const takeoutFee = includeTakeoutPack !== false ? (reqTakeoutFee !== undefined ? reqTakeoutFee : (activePlatesCount * perPackPrice)) : 0;
   const isSpecialFaculty = isHostelDelivery && hostelAddress && (hostelAddress.toLowerCase().includes('mass') || hostelAddress.toLowerCase().includes('engineering'));
@@ -565,18 +565,21 @@ app.post('/api/orders', authenticateOrderRequest, (req, res) => {
     studentPhone: (studentPhone || req.user.phone || '').trim(),
     items: sanitizedItems,
     includeTakeoutPack: includeTakeoutPack !== false,
+    plateCount: activePlatesCount,
     plateSize: perPackPrice,
     plateSizeName: plateSizeName || `₦${perPackPrice} plate`,
     takeoutFee,
     deliveryFee,
     isHostelDelivery: Boolean(isHostelDelivery),
-    hostelAddress: isHostelDelivery ? hostelAddress.trim() : '',
+    isPhoneReservation: Boolean(req.body.isPhoneReservation),
+    hostelAddress: isHostelDelivery ? hostelAddress.trim() : (req.body.isPhoneReservation ? 'Cafeteria Physical Pickup (Call-Ahead)' : ''),
     scheduledTime: finalScheduledTime,
     totalPrice,
     paymentMethod,
     status,
     paymentConfirmed,
     confirmedByAdmin: isWalkInSale ? req.user.name : null,
+    isWalkInSale,
     isOfflineOrder: Boolean(req.body.isOfflineOrder),
     isCancelled: false,
     createdAt: new Date().toISOString()
