@@ -59,8 +59,11 @@ export default function WhatsAppModal() {
     : '';
   const deliveryFeeLine = order.isHostelDelivery ? `• Campus Delivery Fee (${isFacultyLoc ? 'Faculty Building' : 'Hostel'})${deliveryDiscountText} - ₦${deliveryFeeNum.toLocaleString()}\n` : '';
   const deliveryLine = order.isHostelDelivery ? (isFacultyLoc ? `🏢 Faculty Delivery: ${order.hostelAddress}` : `🚚 Hostel Delivery: ${order.hostelAddress}`) : `📍 Cafeteria Pickup`;
+  const instructionsLine = order.mealInstructions && String(order.mealInstructions).trim()
+    ? `\n📝 Meal Instructions: ${String(order.mealInstructions).trim()}`
+    : '';
 
-  const rawMessage = `Hello ${staffName}! 👋\nI have placed an order on B'feastas website:\n\n🔑 Pickup Code: #${pickupCodeDisplay}\n📌 Order Reference: #${order.id}\n👤 Student Name: ${order.studentName}\n📧 Student Email: ${order.studentEmail}\n${deliveryLine}\n\n🛒 Order Breakdown:\n${itemsFormatted}\n${takeoutLine}${deliveryFeeLine}💰 Total Amount Paid: ₦${order.totalPrice.toLocaleString()}\n\nAttached is my payment receipt to ${accountName} (${bankName}). Please verify and prepare my meal!`;
+  const rawMessage = `Hello ${staffName}! 👋\nI have placed an order on B'feastas website:\n\n🔑 Pickup Code: #${pickupCodeDisplay}\n📌 Order Reference: #${order.id}\n👤 Student Name: ${order.studentName}\n📧 Student Email: ${order.studentEmail}\n${deliveryLine}${instructionsLine}\n\n🛒 Order Breakdown:\n${itemsFormatted}\n${takeoutLine}${deliveryFeeLine}💰 Total Amount Paid: ₦${order.totalPrice.toLocaleString()}\n\nAttached is my payment receipt to ${accountName} (${bankName}). Please verify and prepare my meal!`;
 
   const whatsappUrl = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(rawMessage)}`;
 

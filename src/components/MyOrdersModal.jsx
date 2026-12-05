@@ -342,10 +342,17 @@ export default function MyOrdersModal({ isOpen, onClose }) {
                       ))}
                       {ord.includeTakeoutPack && (
                         <span className="bg-brand-orange/15 text-brand-orange-glow text-xs font-bold px-3 py-1.5 rounded-xl border border-brand-orange/30">
-                          Takeout Pack (+₦300)
+                          Takeout Pack (+₦{(Number(ord.takeoutFee) || 300).toLocaleString()})
                         </span>
                       )}
                     </div>
+
+                    {/* Special Meal Instructions if provided */}
+                    {ord.mealInstructions && String(ord.mealInstructions).trim() && (
+                      <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200 font-bold">
+                        📝 Kitchen Note: <span className="text-white">{String(ord.mealInstructions).trim()}</span>
+                      </div>
+                    )}
 
                     {/* Total & Action button */}
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-slate-800/80">

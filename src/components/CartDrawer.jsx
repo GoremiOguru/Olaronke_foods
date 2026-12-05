@@ -39,6 +39,8 @@ export default function CartDrawer({ onOpenAuth }) {
     setHostelAddress,
     scheduledTime,
     setScheduledTime,
+    mealInstructions,
+    setMealInstructions,
     checkout,
     isSubmitting
   } = useCart();
@@ -424,6 +426,62 @@ export default function CartDrawer({ onOpenAuth }) {
                   />
                   <p className="text-xs text-slate-300">
                     Vendor staff will contact you on WhatsApp using this number.
+                  </p>
+                </div>
+
+                {/* Special Meal Preparation Instructions (Optional) */}
+                <div className="glass-card p-4 rounded-2xl border border-amber-500/30 space-y-2.5 bg-amber-500/5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="block text-xs font-extrabold text-white flex items-center gap-1.5">
+                      <span>📝 Special Meal Instructions (Optional):</span>
+                    </label>
+                    <span className="text-[11px] font-bold text-amber-300 bg-amber-500/15 px-2 py-0.5 rounded border border-amber-500/30">
+                      Prints on Kitchen Ticket
+                    </span>
+                  </div>
+
+                  {/* Quick-tap instruction chips */}
+                  <div className="flex flex-wrap gap-1.5">
+                    {['No oil', 'More pepper', 'Less pepper', 'No onions', 'Extra stew', 'Stew on the side'].map((chip) => {
+                      const isAdded = (mealInstructions || '').toLowerCase().includes(chip.toLowerCase());
+                      return (
+                        <button
+                          key={chip}
+                          type="button"
+                          onClick={() => {
+                            if (isAdded) {
+                              const cleaned = (mealInstructions || '')
+                                .split(',')
+                                .map(s => s.trim())
+                                .filter(s => s && s.toLowerCase() !== chip.toLowerCase())
+                                .join(', ');
+                              setMealInstructions(cleaned);
+                            } else {
+                              setMealInstructions(prev => prev && prev.trim() ? `${prev.trim()}, ${chip}` : chip);
+                            }
+                          }}
+                          className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-all ${
+                            isAdded
+                              ? 'bg-amber-500 text-slate-950 border-amber-400 font-black'
+                              : 'bg-slate-950 border-slate-800 text-slate-300 hover:text-white hover:border-amber-500/50'
+                          }`}
+                        >
+                          {isAdded ? `✓ ${chip}` : `+ ${chip}`}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <textarea
+                    rows={2}
+                    maxLength={220}
+                    value={mealInstructions}
+                    onChange={(e) => setMealInstructions(e.target.value)}
+                    placeholder="e.g. No oil, more pepper, no onions, put meat on top..."
+                    className="w-full bg-slate-950 border border-slate-700 focus:border-amber-500 text-white px-3.5 py-2.5 rounded-xl text-xs focus:outline-none resize-none"
+                  />
+                  <p className="text-xs text-slate-300">
+                    Tell the kitchen how you want your meal prepared. This will appear on your printed receipt.
                   </p>
                 </div>
 

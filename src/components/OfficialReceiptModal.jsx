@@ -230,6 +230,18 @@ export default function OfficialReceiptModal({ order, onClose, autoPrint = false
             );
           })}
 
+          {/* Special Meal / Kitchen Instructions (Only printed when provided) */}
+          {order.mealInstructions && String(order.mealInstructions).trim() && (
+            <div className="mt-2 p-2 bg-amber-50 print:bg-transparent rounded border-2 border-slate-900 print:border-black">
+              <p className="text-[11px] print:text-xs font-black uppercase tracking-wider text-slate-950">
+                ⚠️ MEAL INSTRUCTION (FOR KITCHEN):
+              </p>
+              <p className="text-xs sm:text-sm print:text-base font-black text-slate-950 uppercase leading-snug mt-0.5 break-words">
+                {String(order.mealInstructions).trim()}
+              </p>
+            </div>
+          )}
+
           {/* Takeout Packaging breakdown */}
           {order.includeTakeoutPack && (
             <div className="flex justify-between font-bold text-slate-900 pt-1 text-xs print:text-sm border-t border-dotted border-slate-300">

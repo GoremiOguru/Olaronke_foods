@@ -23,6 +23,7 @@ export function CartProvider({ children }) {
   const [hostelAddress, setHostelAddress] = useState('');
   const [scheduledTime, setScheduledTime] = useState('ASAP'); // 'ASAP' | '12:30 PM' | '1:15 PM' | '2:00 PM' | '5:30 PM'
   const [studentPhone, setStudentPhone] = useState('');
+  const [mealInstructions, setMealInstructions] = useState('');
 
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [activeReceiptModal, setActiveReceiptModal] = useState(null);
@@ -163,6 +164,7 @@ export function CartProvider({ children }) {
 
   const clearCart = () => {
     setCart([]);
+    setMealInstructions('');
   };
 
   // Rice 5-scoop plate capacity auto-split helper
@@ -344,7 +346,8 @@ export function CartProvider({ children }) {
         totalPrice: grandTotal,
         isHostelDelivery,
         hostelAddress: hostelAddress.trim(),
-        scheduledTime: scheduledTime !== 'ASAP' ? scheduledTime : null
+        scheduledTime: scheduledTime !== 'ASAP' ? scheduledTime : null,
+        mealInstructions: mealInstructions.trim()
       };
 
       let data = null;
@@ -404,6 +407,7 @@ export function CartProvider({ children }) {
           isHostelDelivery: Boolean(isHostelDelivery),
           hostelAddress: isHostelDelivery ? hostelAddress.trim() : '',
           scheduledTime: scheduledTime !== 'ASAP' ? scheduledTime : null,
+          mealInstructions: mealInstructions.trim(),
           totalPrice: grandTotal,
           paymentMethod: 'Bank Transfer',
           status: 'Pending Pickup (Saved on Phone)',
@@ -477,6 +481,8 @@ export function CartProvider({ children }) {
       setHostelAddress,
       scheduledTime,
       setScheduledTime,
+      mealInstructions,
+      setMealInstructions,
       isCartOpen,
       setIsCartOpen,
       activeReceiptModal,

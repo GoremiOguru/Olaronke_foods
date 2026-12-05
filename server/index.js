@@ -456,7 +456,7 @@ app.get('/api/orders', authenticateToken, (req, res) => {
 });
 
 app.post('/api/orders', authenticateOrderRequest, (req, res) => {
-  const { items, includeTakeoutPack, plateSize, plateSizeName, takeoutFee: reqTakeoutFee, isHostelDelivery, hostelAddress, studentPhone, scheduledTime, pickupTime, scheduledPickupTime } = req.body;
+  const { items, includeTakeoutPack, plateSize, plateSizeName, takeoutFee: reqTakeoutFee, isHostelDelivery, hostelAddress, studentPhone, scheduledTime, pickupTime, scheduledPickupTime, mealInstructions } = req.body;
 
   if (!items || !Array.isArray(items) || items.length === 0) {
     return res.status(400).json({ message: 'Order items cannot be empty.' });
@@ -585,6 +585,7 @@ app.post('/api/orders', authenticateOrderRequest, (req, res) => {
     isPhoneReservation: Boolean(req.body.isPhoneReservation),
     hostelAddress: isHostelDelivery ? hostelAddress.trim() : (req.body.isPhoneReservation ? 'Cafeteria Physical Pickup (Call-Ahead)' : ''),
     scheduledTime: finalScheduledTime,
+    mealInstructions: typeof mealInstructions === 'string' ? mealInstructions.trim() : '',
     totalPrice,
     paymentMethod,
     status,

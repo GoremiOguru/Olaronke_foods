@@ -60,6 +60,7 @@ export default function AdminDashboard({ onOpenHowToUse }) {
   const [walkInDeliveryRoomNote, setWalkInDeliveryRoomNote] = useState('');
   const [walkInPlates, setWalkInPlates] = useState(() => createDefaultWalkInPlates());
   const [walkInCustomPlatePrice, setWalkInCustomPlatePrice] = useState('');
+  const [walkInMealInstructions, setWalkInMealInstructions] = useState('');
   const [walkInPaymentMethod, setWalkInPaymentMethod] = useState('Cash'); // 'Cash' | 'Bank Transfer' | 'POS'
   const [walkInTakeoutPack, setWalkInTakeoutPack] = useState(true);
   const [walkInDirectHandedOver, setWalkInDirectHandedOver] = useState(true);
@@ -1014,6 +1015,7 @@ export default function AdminDashboard({ onOpenHowToUse }) {
         hostelAddress: fullDeliveryAddress,
         studentPhone: walkInCustomerPhone.trim(),
         scheduledTime: isPhoneReservation && walkInPickupTimeNote.trim() ? walkInPickupTimeNote.trim() : null,
+        mealInstructions: walkInMealInstructions.trim(),
         isWalkInSale: true,
         customerName: customerDisplayName,
         studentName: customerDisplayName,
@@ -1049,7 +1051,8 @@ export default function AdminDashboard({ onOpenHowToUse }) {
               isPhoneReservation: Boolean(createdOrder.isPhoneReservation ?? isPhoneReservation),
               isHostelDelivery: Boolean(createdOrder.isHostelDelivery ?? isDelivery),
               studentName: createdOrder.studentName || customerDisplayName,
-              studentPhone: createdOrder.studentPhone || walkInCustomerPhone.trim()
+              studentPhone: createdOrder.studentPhone || walkInCustomerPhone.trim(),
+              mealInstructions: createdOrder.mealInstructions || walkInMealInstructions.trim()
             };
           } else {
             const fallbackPickupCode = await getNextDailyPickupCode();
@@ -1070,6 +1073,7 @@ export default function AdminDashboard({ onOpenHowToUse }) {
               isPhoneReservation,
               hostelAddress: fullDeliveryAddress,
               scheduledTime: isPhoneReservation && walkInPickupTimeNote.trim() ? walkInPickupTimeNote.trim() : null,
+              mealInstructions: walkInMealInstructions.trim(),
               totalPrice: walkInTotal,
               paymentMethod: walkInPaymentMethod,
               status: (isDelivery || isPhoneReservation) ? 'Preparing' : (walkInDirectHandedOver ? 'Completed' : 'Preparing'),
@@ -1110,6 +1114,7 @@ export default function AdminDashboard({ onOpenHowToUse }) {
           isPhoneReservation,
           hostelAddress: fullDeliveryAddress,
           scheduledTime: isPhoneReservation && walkInPickupTimeNote.trim() ? walkInPickupTimeNote.trim() : null,
+          mealInstructions: walkInMealInstructions.trim(),
           totalPrice: walkInTotal,
           paymentMethod: walkInPaymentMethod,
           status: (isDelivery || isPhoneReservation) ? 'Preparing' : (walkInDirectHandedOver ? 'Completed' : 'Preparing'),
@@ -1194,6 +1199,7 @@ export default function AdminDashboard({ onOpenHowToUse }) {
       setWalkInPickupTimeNote('');
       setWalkInPlates(createDefaultWalkInPlates());
       setWalkInCustomPlatePrice('');
+      setWalkInMealInstructions('');
 
       if (andPrint && orderToPrint) {
         // Keep the POS modal open in the background and trigger immediate printing
@@ -1382,6 +1388,7 @@ export default function AdminDashboard({ onOpenHowToUse }) {
                 setWalkInTakeoutPack(true);
                 setWalkInPlates(createDefaultWalkInPlates());
                 setWalkInCustomPlatePrice('');
+                setWalkInMealInstructions('');
                 setWalkInDirectHandedOver(true);
                 setWalkInPaymentMethod('Cash');
               }}
@@ -2141,6 +2148,13 @@ export default function AdminDashboard({ onOpenHowToUse }) {
                             )}
                           </div>
                         </div>
+
+                        {/* Special Meal Instructions Badge (Visible to Kitchen Staff) */}
+                        {ord.mealInstructions && String(ord.mealInstructions).trim() && (
+                          <div className="p-2.5 rounded-2xl bg-amber-500/15 border border-amber-500/40 text-xs text-amber-200 font-bold">
+                            ⚠️ Kitchen Instruction: <span className="text-white font-black">{String(ord.mealInstructions).trim()}</span>
+                          </div>
+                        )}
 
                       </div>
 
@@ -3035,6 +3049,21 @@ export default function AdminDashboard({ onOpenHowToUse }) {
                       </div>
                     </div>
                   )}
+
+                  {/* Special Meal Instruction Input (Prints on Kitchen Receipt if entered) */}
+                  <div>
+                    <label className="block text-xs font-extrabold text-amber-300 mb-1">
+                      📝 Meal Instruction for Kitchen (Optional — prints on receipt):
+                    </label>
+                    <input
+                      type="text"
+                      maxLength={220}
+                      value={walkInMealInstructions}
+                      onChange={(e) => setWalkInMealInstructions(e.target.value)}
+                      placeholder="e.g. No oil, more pepper, no onions, extra stew..."
+                      className="w-full bg-slate-950 border border-slate-700 focus:border-amber-500 text-white px-3.5 py-2 rounded-xl text-xs focus:outline-none"
+                    />
+                  </div>
 
                   {/* Plate Size & Multi-Plate Quantity Section */}
                   <div className="p-4 bg-slate-950 rounded-2xl border border-slate-800 space-y-3">
