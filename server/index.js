@@ -526,10 +526,20 @@ app.post('/api/orders', authenticateOrderRequest, (req, res) => {
   const activePlatesCount = req.body.plateCount ? Math.max(1, Number(req.body.plateCount)) : Math.max(1, new Set(sanitizedItems.map(i => i.plateNumber || 1)).size);
   const perPackPrice = Number(plateSize) || db.settings.takeoutPrice || 300;
   const takeoutFee = includeTakeoutPack !== false ? (reqTakeoutFee !== undefined ? reqTakeoutFee : (activePlatesCount * perPackPrice)) : 0;
-  const isSpecialFaculty = isHostelDelivery && hostelAddress && (hostelAddress.toLowerCase().includes('mass') || hostelAddress.toLowerCase().includes('engineering'));
-  const baseDeliveryFee = isSpecialFaculty ? 700 : 500;
-  const deliveryDiscount = activePlatesCount >= 2 ? 100 : 0;
-  const calculatedDeliveryFee = Math.max(0, baseDeliveryFee - deliveryDiscount);
+  const addrLower = (hostelAddress || '').toLowerCase();
+  let calculatedDeliveryFee = 0;
+  if (isHostelDelivery) {
+    if (addrLower.includes('thomas abraham') || addrLower.includes('clock hall')) {
+      calculatedDeliveryFee = activePlatesCount === 1 ? 400 : activePlatesCount === 2 ? 700 : activePlatesCount === 3 ? 1000 : 1000 + (activePlatesCount - 3) * 250;
+    } else if (addrLower.includes('maria abraham') || addrLower.includes('mariam abraham') || addrLower.includes('psalm one')) {
+      calculatedDeliveryFee = activePlatesCount === 1 ? 300 : activePlatesCount === 2 ? 500 : activePlatesCount === 3 ? 750 : 750 + (activePlatesCount - 3) * 250;
+    } else {
+      const isSpecialFaculty = addrLower.includes('mass') || addrLower.includes('engineering');
+      const baseDeliveryFee = isSpecialFaculty ? 700 : 500;
+      const deliveryDiscount = activePlatesCount >= 2 ? 100 : 0;
+      calculatedDeliveryFee = Math.max(0, baseDeliveryFee - deliveryDiscount);
+    }
+  }
   const deliveryFee = isHostelDelivery ? (req.body.deliveryFee !== undefined ? Number(req.body.deliveryFee) : calculatedDeliveryFee) : 0;
   const totalPrice = mealsTotal + takeoutFee + deliveryFee;
 
@@ -568,6 +578,7 @@ app.post('/api/orders', authenticateOrderRequest, (req, res) => {
     plateCount: activePlatesCount,
     plateSize: perPackPrice,
     plateSizeName: plateSizeName || `₦${perPackPrice} plate`,
+    platesBreakdown: Array.isArray(req.body.platesBreakdown) ? req.body.platesBreakdown : null,
     takeoutFee,
     deliveryFee,
     isHostelDelivery: Boolean(isHostelDelivery),

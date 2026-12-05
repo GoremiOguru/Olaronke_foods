@@ -5,22 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { useSettings } from '../context/SettingsContext';
 import { useSocket } from '../context/SocketContext';
 import { lockScroll, unlockScroll, forceUnlockScroll } from '../utils/scrollLock';
-
-const FACULTY_LOCATIONS = [
-  'MASS Faculty',
-  'ENGINEERING Faculty',
-  'CHOKMAH house',
-  'COMPASS Faculty',
-  'LAW faculty',
-  'RAPHA(CURA house) Faculty'
-];
-
-const HOSTEL_LOCATIONS = [
-  'Clock Hall',
-  'Thomas Abraham Hall',
-  'Psalm One Hall',
-  'Maria Abraham Hall'
-];
+import { FACULTY_LOCATIONS, HOSTEL_LOCATIONS, calculateDeliveryFee, isHostelLocation } from '../utils/deliveryPricing';
 
 const ALL_DELIVERY_LOCATIONS = [...FACULTY_LOCATIONS, ...HOSTEL_LOCATIONS];
 
@@ -551,10 +536,10 @@ export default function CartDrawer({ onOpenAuth }) {
                         <div className="grid grid-cols-2 gap-1.5">
                           {(deliveryCategory === 'faculty' ? FACULTY_LOCATIONS : HOSTEL_LOCATIONS).map((loc) => {
                             const isSelected = hostelAddress === loc;
-                            const isSpecialFee = loc.toLowerCase().includes('mass') || loc.toLowerCase().includes('engineering');
-                            const baseLocFee = isSpecialFee ? 700 : 500;
-                            const finalLocFee = activePlatesCount >= 2 ? baseLocFee - 100 : baseLocFee;
-                            const feeTag = activePlatesCount >= 2 ? `₦${finalLocFee}` : `₦${baseLocFee}`;
+                            const finalLocFee = calculateDeliveryFee(loc, activePlatesCount);
+                            const isFacultyLoc = !isHostelLocation(loc);
+                            const baseLocFee = isFacultyLoc ? (loc.toLowerCase().includes('mass') || loc.toLowerCase().includes('engineering') ? 700 : 500) : finalLocFee;
+                            const showFacultyStrike = isFacultyLoc && activePlatesCount >= 2 && finalLocFee < baseLocFee;
                             return (
                               <button
                                 key={loc}
@@ -568,10 +553,10 @@ export default function CartDrawer({ onOpenAuth }) {
                               >
                                 <span>{deliveryCategory === 'faculty' ? '🏢' : '🏫'} {loc}</span>
                                 <div className="flex items-center gap-1 shrink-0">
-                                  {activePlatesCount >= 2 && (
+                                  {showFacultyStrike && (
                                     <span className="text-xs line-through text-slate-400 font-normal">₦{baseLocFee}</span>
                                   )}
-                                  <span className={`text-xs px-2 py-0.5 rounded font-black ${isSelected ? 'bg-sky-400 text-slate-950' : 'bg-slate-800 text-slate-200'}`}>{feeTag}</span>
+                                  <span className={`text-xs px-2 py-0.5 rounded font-black ${isSelected ? 'bg-sky-400 text-slate-950' : 'bg-slate-800 text-slate-200'}`}>₦{finalLocFee.toLocaleString()}</span>
                                 </div>
                               </button>
                             );
@@ -621,8 +606,11 @@ export default function CartDrawer({ onOpenAuth }) {
                 <div className="flex justify-between items-center text-sky-300 font-bold">
                   <div className="truncate max-w-[210px] sm:max-w-[270px]">
                     <span>{isHostelDelivery ? (hostelAddress && (hostelAddress.toLowerCase().includes('faculty') || hostelAddress.toLowerCase().includes('house')) ? 'Faculty Delivery' : 'Hostel Delivery') : 'Cafeteria Pickup'}</span>
-                    {isHostelDelivery && activePlatesCount >= 2 && (
+                    {isHostelDelivery && activePlatesCount >= 2 && !isHostelLocation(hostelAddress) && (
                       <span className="block text-xs text-emerald-400 font-black">🎁 ₦100 2-Plate Discount applied!</span>
+                    )}
+                    {isHostelDelivery && activePlatesCount >= 2 && isHostelLocation(hostelAddress) && (
+                      <span className="block text-xs text-emerald-400 font-black">🍱 {activePlatesCount}-Plate Hostel Rate</span>
                     )}
                   </div>
                   <span className="font-mono font-bold shrink-0">{deliveryFee > 0 ? `₦${deliveryFee.toLocaleString()}` : 'FREE'}</span>

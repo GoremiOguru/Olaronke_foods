@@ -688,15 +688,24 @@ app.post(['/api/orders', '/orders'], authenticateOrderRequest, async (req, res) 
   const perPackPrice = Number(plateSize) || db.settings.takeoutPrice || 300;
   const takeoutFee = includeTakeoutPack !== false ? (reqTakeoutFee !== undefined ? reqTakeoutFee : (activePlatesCount * perPackPrice)) : 0;
   
-  // Faculty Delivery: MASS Faculty & ENGINEERING Faculty are ₦700; other hostels and faculties are ₦500
-  // Multi-Plate Delivery Discount: ₦100 discount when ordering 2 or more plates (e.g. ₦400 or ₦600)
-  const isSpecialFaculty = isHostelDelivery && hostelAddress && (
-    hostelAddress.toLowerCase().includes('mass') || 
-    hostelAddress.toLowerCase().includes('engineering')
-  );
-  const baseDeliveryFee = isSpecialFaculty ? 700 : 500;
-  const deliveryDiscount = activePlatesCount >= 2 ? 100 : 0;
-  const calculatedDeliveryFee = Math.max(0, baseDeliveryFee - deliveryDiscount);
+  // Campus Delivery Pricing:
+  // - Thomas Abraham Hall & Clock Hall: 1 plate = ₦400, 2 plates = ₦700, 3 plates = ₦1,000, >3 = +₦250/extra plate
+  // - Maria/Mariam Abraham Hall & Psalm One Hall: 1 plate = ₦300, 2 plates = ₦500, 3 plates = ₦750, >3 = +₦250/extra plate
+  // - Faculties: MASS & ENGINEERING = ₦700 (₦600 for 2+), others = ₦500 (₦400 for 2+)
+  const addrLower = (hostelAddress || '').toLowerCase();
+  let calculatedDeliveryFee = 0;
+  if (isHostelDelivery) {
+    if (addrLower.includes('thomas abraham') || addrLower.includes('clock hall')) {
+      calculatedDeliveryFee = activePlatesCount === 1 ? 400 : activePlatesCount === 2 ? 700 : activePlatesCount === 3 ? 1000 : 1000 + (activePlatesCount - 3) * 250;
+    } else if (addrLower.includes('maria abraham') || addrLower.includes('mariam abraham') || addrLower.includes('psalm one')) {
+      calculatedDeliveryFee = activePlatesCount === 1 ? 300 : activePlatesCount === 2 ? 500 : activePlatesCount === 3 ? 750 : 750 + (activePlatesCount - 3) * 250;
+    } else {
+      const isSpecialFaculty = addrLower.includes('mass') || addrLower.includes('engineering');
+      const baseDeliveryFee = isSpecialFaculty ? 700 : 500;
+      const deliveryDiscount = activePlatesCount >= 2 ? 100 : 0;
+      calculatedDeliveryFee = Math.max(0, baseDeliveryFee - deliveryDiscount);
+    }
+  }
   const deliveryFee = isHostelDelivery 
     ? (req.body.deliveryFee !== undefined ? Number(req.body.deliveryFee) : calculatedDeliveryFee) 
     : 0;
@@ -748,6 +757,7 @@ app.post(['/api/orders', '/orders'], authenticateOrderRequest, async (req, res) 
     plateCount: activePlatesCount,
     plateSize: perPackPrice,
     plateSizeName: plateSizeName || `₦${perPackPrice} plate`,
+    platesBreakdown: Array.isArray(req.body.platesBreakdown) ? req.body.platesBreakdown : null,
     takeoutFee,
     deliveryFee,
     isHostelDelivery: Boolean(isHostelDelivery),

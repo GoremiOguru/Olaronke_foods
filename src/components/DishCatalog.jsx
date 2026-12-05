@@ -15,6 +15,7 @@ export default function DishCatalog() {
   const categoryList = [
     'Rice Dishes',
     'Pasta & Noodles',
+    'Bread',
     'Chicken & Proteins',
     'Swallow & Soups',
     'Sides & Extras',
@@ -22,18 +23,29 @@ export default function DishCatalog() {
     'Made-to-Order & On-Demand'
   ];
 
+  // Ensure legacy bread dishes automatically appear in the dedicated Bread section
+  const normalizedDishes = useMemo(() => {
+    const legacyBreadIds = new Set(['dish-26', 'dish-27', 'dish-28', 'dish-29']);
+    return (Array.isArray(dishes) ? dishes : []).map(d => {
+      if (d && d.category === 'Sides & Extras' && (legacyBreadIds.has(d.id) || (d.name && d.name.toLowerCase().includes('bread')))) {
+        return { ...d, category: 'Bread' };
+      }
+      return d;
+    });
+  }, [dishes]);
+
   const categories = ['All', ...categoryList];
 
   const categoryCounts = useMemo(() => {
-    const counts = { All: dishes.length };
+    const counts = { All: normalizedDishes.length };
     categoryList.forEach(cat => {
-      counts[cat] = dishes.filter(d => d.category === cat).length;
+      counts[cat] = normalizedDishes.filter(d => d.category === cat).length;
     });
     return counts;
-  }, [dishes]);
+  }, [normalizedDishes]);
 
   const filteredDishes = useMemo(() => {
-    let result = [...dishes];
+    let result = [...normalizedDishes];
 
     if (selectedCategory !== 'All') {
       result = result.filter(d => d.category === selectedCategory);
@@ -62,7 +74,7 @@ export default function DishCatalog() {
     });
 
     return result;
-  }, [dishes, selectedCategory, searchQuery, sortBy]);
+  }, [normalizedDishes, selectedCategory, searchQuery, sortBy]);
 
   // Group & sort dishes by category for 'All' view, ordered by best-selling & fast-moving meals
   const groupedDishes = useMemo(() => {

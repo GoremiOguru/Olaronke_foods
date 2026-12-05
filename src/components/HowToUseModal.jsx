@@ -80,9 +80,9 @@ export default function HowToUseModal({ isOpen, onClose, mode = 'student' }) {
       actionText: "Select Delivery Location",
       bullets: [
         "🥡 Cafeteria Counter Pickup: 100% FREE with fast lane handover",
-        "🏫 4 Hostels (₦500): Clock Hall, Thomas Abraham Hall, Psalm One Hall, Maria Abraham Hall (₦400 when ordering 2+ plates!)",
-        "🏢 Faculty Buildings (₦700): Mass Communication & Engineering Faculty (₦600 when ordering 2+ plates!)",
-        "🎁 Multi-Plate Discount: Get ₦100 off delivery automatically whenever you order 2 or more plates of food!",
+        "🏫 Thomas Abraham & Clock Hall: ₦400 (1 plate), ₦700 (2 plates), ₦1,000 (3 plates), +₦250 per extra plate",
+        "🏫 Maria Abraham & Psalm One Hall: ₦300 (1 plate), ₦500 (2 plates), ₦750 (3 plates), +₦250 per extra plate",
+        "🏢 Faculty Buildings: ₦700 (Mass/Engineering) or ₦500 (other faculties) — ₦100 off when ordering 2+ plates!",
         "Common Confusion: Faculty delivery is strictly at the Ground Floor Main Entrance lobby—riders do not enter lecture halls or offices"
       ],
       action: () => {

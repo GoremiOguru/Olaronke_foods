@@ -273,7 +273,7 @@ export const defaultDishes = [
     scoopsLeft: 20,
     unitType: "loaf",
     isAvailable: true,
-    category: "Sides & Extras",
+    category: "Bread",
     image: "/images/bread_loaf.png"
   },
   {
@@ -284,7 +284,7 @@ export const defaultDishes = [
     scoopsLeft: 20,
     unitType: "loaf",
     isAvailable: true,
-    category: "Sides & Extras",
+    category: "Bread",
     image: "/images/bread_loaf.png"
   },
   {
@@ -295,7 +295,7 @@ export const defaultDishes = [
     scoopsLeft: 20,
     unitType: "half loaf",
     isAvailable: true,
-    category: "Sides & Extras",
+    category: "Bread",
     image: "/images/bread_loaf.png"
   },
   {
@@ -306,7 +306,7 @@ export const defaultDishes = [
     scoopsLeft: 20,
     unitType: "half loaf",
     isAvailable: true,
-    category: "Sides & Extras",
+    category: "Bread",
     image: "/images/bread_loaf.png"
   },
   {

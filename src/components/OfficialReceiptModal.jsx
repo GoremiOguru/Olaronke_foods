@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { X, Printer, Copy, Check } from 'lucide-react';
 import { lockScroll, unlockScroll, forceUnlockScroll } from '../utils/scrollLock';
+import { calculateDeliveryFee } from '../utils/deliveryPricing';
 
 export default function OfficialReceiptModal({ order, onClose, autoPrint = false }) {
   const [copied, setCopied] = React.useState(false);
@@ -80,7 +81,7 @@ export default function OfficialReceiptModal({ order, onClose, autoPrint = false
   const deliveryFeeNum = Number(
     order.deliveryFee !== undefined 
       ? order.deliveryFee 
-      : (order.hostelAddress && (order.hostelAddress.toLowerCase().includes('mass') || order.hostelAddress.toLowerCase().includes('engineering')) ? 700 : 500)
+      : calculateDeliveryFee(order.hostelAddress, order.plateCount || 1)
   );
 
   const displayOrderId = order.id?.startsWith('WALK-') ? order.id : `GEN-${String(order.id).replace(/\D/g, '').slice(-4) || '1005'}`;
@@ -233,7 +234,13 @@ export default function OfficialReceiptModal({ order, onClose, autoPrint = false
           {order.includeTakeoutPack && (
             <div className="flex justify-between font-bold text-slate-900 pt-1 text-xs print:text-sm border-t border-dotted border-slate-300">
               <span>
-                🍱 Takeout Plates {order.plateCount ? `(${order.plateCount}x ${order.plateSizeName || 'Plate'})` : (order.plateSizeName ? `(${order.plateSizeName})` : '')}
+                🍱 Takeout Plates {Array.isArray(order.platesBreakdown) && order.platesBreakdown.length > 0
+                  ? `(${order.platesBreakdown.map(p => `${p.count}x ₦${p.price}`).join(' + ')})`
+                  : order.plateSizeName && order.plateSizeName.includes('x ')
+                  ? `(${order.plateSizeName})`
+                  : order.plateCount
+                  ? `(${order.plateCount}x ${order.plateSizeName || 'Plate'})`
+                  : (order.plateSizeName ? `(${order.plateSizeName})` : '')}
               </span>
               <span className="font-black">₦{(Number(order.takeoutFee) || 300).toLocaleString()}.00</span>
             </div>

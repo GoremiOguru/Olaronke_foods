@@ -6,22 +6,16 @@ import OfficialReceiptModal from './OfficialReceiptModal';
 import QRCodeModal from './QRCodeModal';
 import { getNextDailyPickupCode, dbPut, dbDelete } from '../utils/offlineDb';
 import { lockScroll, unlockScroll, forceUnlockScroll } from '../utils/scrollLock';
+import { FACULTY_LOCATIONS, HOSTEL_LOCATIONS, calculateDeliveryFee, isHostelLocation } from '../utils/deliveryPricing';
 
-const FACULTY_LOCATIONS = [
-  'MASS Faculty',
-  'ENGINEERING Faculty',
-  'CHOKMAH house',
-  'COMPASS Faculty',
-  'LAW faculty',
-  'RAPHA(CURA house) Faculty'
-];
+const getLocalDateKey = (date = new Date()) =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 
-const HOSTEL_LOCATIONS = [
-  'Clock Hall',
-  'Thomas Abraham Hall',
-  'Psalm One Hall',
-  'Maria Abraham Hall'
-];
+const createDefaultWalkInPlates = () => ([
+  { id: 'plate-100', label: 'Small Plate', price: 100, count: 0 },
+  { id: 'plate-200', label: 'Medium Plate', price: 200, count: 1 },
+  { id: 'plate-300', label: 'Large Plate', price: 300, count: 0 }
+]);
 
 export default function AdminDashboard({ onOpenHowToUse }) {
   const { dishes, setDishes, socket, pushPermission, requestPushPermission, addNotification } = useSocket();
@@ -64,14 +58,43 @@ export default function AdminDashboard({ onOpenHowToUse }) {
   const [walkInDeliveryCategory, setWalkInDeliveryCategory] = useState('faculty'); // 'faculty' | 'hostel'
   const [walkInDeliveryAddress, setWalkInDeliveryAddress] = useState(FACULTY_LOCATIONS[0]);
   const [walkInDeliveryRoomNote, setWalkInDeliveryRoomNote] = useState('');
-  const [walkInPlateSize, setWalkInPlateSize] = useState(200); // 100 | 200 | 300
-  const [walkInPlateCount, setWalkInPlateCount] = useState(1);
+  const [walkInPlates, setWalkInPlates] = useState(() => createDefaultWalkInPlates());
+  const [walkInCustomPlatePrice, setWalkInCustomPlatePrice] = useState('');
   const [walkInPaymentMethod, setWalkInPaymentMethod] = useState('Cash'); // 'Cash' | 'Bank Transfer' | 'POS'
   const [walkInTakeoutPack, setWalkInTakeoutPack] = useState(true);
   const [walkInDirectHandedOver, setWalkInDirectHandedOver] = useState(true);
   const [walkInSubmitting, setWalkInSubmitting] = useState(false);
   const [walkInError, setWalkInError] = useState('');
   const [walkInSearch, setWalkInSearch] = useState('');
+
+  // Live calendar day key — automatically rolls over at 00:00 AM to reset Today's Revenue
+  const [todayKey, setTodayKey] = useState(() => getLocalDateKey());
+
+  useEffect(() => {
+    const checkDayRollover = () => {
+      const latestKey = getLocalDateKey();
+      setTodayKey(prev => (prev !== latestKey ? latestKey : prev));
+    };
+
+    const nowTime = new Date();
+    const nextMidnight = new Date(
+      nowTime.getFullYear(),
+      nowTime.getMonth(),
+      nowTime.getDate() + 1,
+      0,
+      0,
+      1
+    );
+    const msUntilMidnight = Math.max(1000, nextMidnight.getTime() - nowTime.getTime());
+
+    const midnightTimer = setTimeout(checkDayRollover, msUntilMidnight);
+    const safetyInterval = setInterval(checkDayRollover, 30000);
+
+    return () => {
+      clearTimeout(midnightTimer);
+      clearInterval(safetyInterval);
+    };
+  }, [todayKey]);
 
   // File upload state for admin
   const [uploadingImage, setUploadingImage] = useState(false);
@@ -932,18 +955,24 @@ export default function AdminDashboard({ onOpenHowToUse }) {
     setWalkInSubmitting(true);
     let orderToPrint = null;
     try {
-      const plateSizeVal = Number(walkInPlateSize) || 200;
-      const plateCountVal = Math.max(1, Number(walkInPlateCount) || 1);
-      const plateSizeName = plateSizeVal === 100 ? 'Small Plate (₦100)' : plateSizeVal === 200 ? 'Medium Plate (₦200)' : 'Large Plate (₦300)';
-      const takeoutFee = walkInTakeoutPack ? (plateCountVal * plateSizeVal) : 0;
+      const activePlatesList = walkInTakeoutPack
+        ? walkInPlates.filter(p => Number(p.count) > 0)
+        : [];
+      const plateCountVal = activePlatesList.reduce((sum, p) => sum + Number(p.count), 0);
+      const hasTakeoutPlates = walkInTakeoutPack && plateCountVal > 0;
+      const takeoutFee = hasTakeoutPlates
+        ? activePlatesList.reduce((sum, p) => sum + (Number(p.price) * Number(p.count)), 0)
+        : 0;
+      const platesBreakdown = hasTakeoutPlates
+        ? activePlatesList.map(p => ({ label: p.label, price: Number(p.price), count: Number(p.count) }))
+        : [];
+      const plateSizeVal = platesBreakdown.length === 1 ? platesBreakdown[0].price : 0;
+      const plateSizeName = hasTakeoutPlates
+        ? platesBreakdown.map(p => `${p.count}x ${p.label} (₦${p.price})`).join(', ')
+        : 'No Takeout Plate';
 
-      const isSpecialLoc = isDelivery && (
-        fullDeliveryAddress.toLowerCase().includes('mass') || 
-        fullDeliveryAddress.toLowerCase().includes('engineering')
-      );
-      const baseDelivery = isSpecialLoc ? 700 : 500;
-      const deliveryDiscount = plateCountVal >= 2 ? 100 : 0;
-      const deliveryFee = isDelivery ? Math.max(0, baseDelivery - deliveryDiscount) : 0;
+      const effectiveDeliveryPlates = Math.max(1, plateCountVal || 1);
+      const deliveryFee = isDelivery ? calculateDeliveryFee(fullDeliveryAddress, effectiveDeliveryPlates) : 0;
 
       const walkInItemsTotal = walkInCart.reduce((sum, i) => sum + (Number(i.price) * Number(i.scoops)), 0);
       const walkInTotal = walkInItemsTotal + takeoutFee + deliveryFee;
@@ -973,10 +1002,11 @@ export default function AdminDashboard({ onOpenHowToUse }) {
 
       const payload = {
         items: formattedItems,
-        includeTakeoutPack: walkInTakeoutPack,
+        includeTakeoutPack: hasTakeoutPlates,
         plateSize: plateSizeVal,
         plateSizeName,
-        plateCount: plateCountVal,
+        plateCount: effectiveDeliveryPlates,
+        platesBreakdown,
         takeoutFee,
         deliveryFee,
         isHostelDelivery: isDelivery,
@@ -1010,9 +1040,11 @@ export default function AdminDashboard({ onOpenHowToUse }) {
           if (createdOrder) {
             orderToPrint = {
               ...createdOrder,
-              plateCount: createdOrder.plateCount ?? plateCountVal,
+              includeTakeoutPack: hasTakeoutPlates,
+              plateCount: createdOrder.plateCount ?? effectiveDeliveryPlates,
               plateSize: createdOrder.plateSize ?? plateSizeVal,
               plateSizeName: createdOrder.plateSizeName || plateSizeName,
+              platesBreakdown: Array.isArray(createdOrder.platesBreakdown) && createdOrder.platesBreakdown.length > 0 ? createdOrder.platesBreakdown : platesBreakdown,
               isWalkInSale: true,
               isPhoneReservation: Boolean(createdOrder.isPhoneReservation ?? isPhoneReservation),
               isHostelDelivery: Boolean(createdOrder.isHostelDelivery ?? isDelivery),
@@ -1027,10 +1059,11 @@ export default function AdminDashboard({ onOpenHowToUse }) {
               studentName: customerDisplayName,
               studentPhone: walkInCustomerPhone.trim(),
               items: formattedItems,
-              includeTakeoutPack: walkInTakeoutPack,
-              plateCount: plateCountVal,
+              includeTakeoutPack: hasTakeoutPlates,
+              plateCount: effectiveDeliveryPlates,
               plateSize: plateSizeVal,
               plateSizeName,
+              platesBreakdown,
               takeoutFee,
               deliveryFee,
               isHostelDelivery: isDelivery,
@@ -1066,10 +1099,11 @@ export default function AdminDashboard({ onOpenHowToUse }) {
           studentEmail: 'walkin@topfaith.edu.ng',
           studentPhone: walkInCustomerPhone.trim(),
           items: formattedItems,
-          includeTakeoutPack: walkInTakeoutPack,
-          plateCount: plateCountVal,
+          includeTakeoutPack: hasTakeoutPlates,
+          plateCount: effectiveDeliveryPlates,
           plateSize: plateSizeVal,
           plateSizeName,
+          platesBreakdown,
           takeoutFee,
           deliveryFee,
           isHostelDelivery: isDelivery,
@@ -1158,7 +1192,8 @@ export default function AdminDashboard({ onOpenHowToUse }) {
       setWalkInCustomerPhone('');
       setWalkInDeliveryRoomNote('');
       setWalkInPickupTimeNote('');
-      setWalkInPlateCount(1);
+      setWalkInPlates(createDefaultWalkInPlates());
+      setWalkInCustomPlatePrice('');
 
       if (andPrint && orderToPrint) {
         // Keep the POS modal open in the background and trigger immediate printing
@@ -1233,7 +1268,19 @@ export default function AdminDashboard({ onOpenHowToUse }) {
       })
     : null;
 
-  const totalRevenue = filteredOrders.reduce((sum, o) => sum + (o.status !== 'Cancelled' ? o.totalPrice : 0), 0);
+  const totalRevenue = filteredOrders.reduce((sum, o) => sum + (o.status !== 'Cancelled' ? (Number(o.totalPrice) || 0) : 0), 0);
+
+  // Today-only revenue metrics — automatically reset at 00:00 AM when todayKey advances
+  const todayOrdersList = orders.filter(o => {
+    if (!o.createdAt) return false;
+    return getLocalDateKey(new Date(o.createdAt)) === todayKey;
+  });
+  const todayRevenue = todayOrdersList.reduce((sum, o) => sum + (o.status !== 'Cancelled' ? (Number(o.totalPrice) || 0) : 0), 0);
+  const todayPhysicalRevenue = todayOrdersList
+    .filter(o => o.paymentMethod === 'Cash' || o.studentEmail === 'walkin@topfaith.edu.ng' || (o.studentName && o.studentName.toLowerCase().includes('walk-in')))
+    .reduce((sum, o) => sum + (o.status !== 'Cancelled' ? (Number(o.totalPrice) || 0) : 0), 0);
+  const todayOnlineRevenue = Math.max(0, todayRevenue - todayPhysicalRevenue);
+
   const pendingCount = filteredOrders.filter(o => o.status === 'Pending Payment Verification').length;
   const preparingCount = filteredOrders.filter(o => o.status === 'Preparing' || o.status === 'Payment Confirmed & Preparing').length;
   const readyCount = filteredOrders.filter(o => o.status && o.status.includes('Ready')).length;
@@ -1333,8 +1380,8 @@ export default function AdminDashboard({ onOpenHowToUse }) {
                 setWalkInDeliveryAddress(FACULTY_LOCATIONS[0]);
                 setWalkInDeliveryRoomNote('');
                 setWalkInTakeoutPack(true);
-                setWalkInPlateSize(200);
-                setWalkInPlateCount(1);
+                setWalkInPlates(createDefaultWalkInPlates());
+                setWalkInCustomPlatePrice('');
                 setWalkInDirectHandedOver(true);
                 setWalkInPaymentMethod('Cash');
               }}
@@ -1418,13 +1465,16 @@ export default function AdminDashboard({ onOpenHowToUse }) {
 
           <div className="glass-card p-5 rounded-2xl border border-slate-800">
             <div className="flex justify-between items-center text-slate-400 mb-2">
-              <span className="text-xs font-extrabold uppercase">Total Revenue</span>
+              <div className="flex items-center gap-1.5">
+                <span className="text-xs font-extrabold uppercase">Today's Revenue</span>
+                <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-bold">Resets 00:00</span>
+              </div>
               <DollarSign className="w-5 h-5 text-brand-lemon-glow" />
             </div>
-            <p className="text-3xl font-black text-brand-lemon-glow">₦{totalRevenue.toLocaleString()}</p>
+            <p className="text-3xl font-black text-brand-lemon-glow">₦{todayRevenue.toLocaleString()}</p>
             <div className="flex items-center justify-between text-xs text-slate-300 mt-1.5 pt-1 border-t border-slate-800 font-bold">
-              <span>💵 Physical: <strong className="text-emerald-400">₦{filteredOrders.filter(o => o.paymentMethod === 'Cash' || o.studentEmail === 'walkin@topfaith.edu.ng' || (o.studentName && o.studentName.toLowerCase().includes('walk-in'))).reduce((sum, o) => sum + (o.status !== 'Cancelled' ? o.totalPrice : 0), 0).toLocaleString()}</strong></span>
-              <span>📱 Online: <strong className="text-sky-400">₦{filteredOrders.filter(o => o.paymentMethod !== 'Cash' && o.studentEmail !== 'walkin@topfaith.edu.ng' && (!o.studentName || !o.studentName.toLowerCase().includes('walk-in'))).reduce((sum, o) => sum + (o.status !== 'Cancelled' ? o.totalPrice : 0), 0).toLocaleString()}</strong></span>
+              <span>💵 Physical: <strong className="text-emerald-400">₦{todayPhysicalRevenue.toLocaleString()}</strong></span>
+              <span>📱 Online: <strong className="text-sky-400">₦{todayOnlineRevenue.toLocaleString()}</strong></span>
             </div>
           </div>
 
@@ -1743,6 +1793,7 @@ export default function AdminDashboard({ onOpenHowToUse }) {
                     >
                       <option value="Rice Dishes">Rice Dishes</option>
                       <option value="Pasta & Noodles">Pasta & Noodles</option>
+                      <option value="Bread">Bread</option>
                       <option value="Chicken & Proteins">Chicken & Proteins</option>
                       <option value="Swallow & Soups">Swallow & Soups</option>
                       <option value="Sides & Extras">Sides & Extras</option>
@@ -1761,6 +1812,8 @@ export default function AdminDashboard({ onOpenHowToUse }) {
                       <option value="scoop">scoop</option>
                       <option value="portion">portion</option>
                       <option value="piece">piece</option>
+                      <option value="loaf">loaf</option>
+                      <option value="half loaf">half loaf</option>
                       <option value="bottle">bottle</option>
                       <option value="plate">plate</option>
                       <option value="wrap">wrap</option>
@@ -2347,6 +2400,7 @@ export default function AdminDashboard({ onOpenHowToUse }) {
                     onChange={(e) => {
                       const cat = e.target.value;
                       const autoUnit = cat === 'Drinks & Refreshments' ? 'bottle'
+                        : cat === 'Bread' ? 'loaf'
                         : cat === 'Chicken & Proteins' ? 'portion'
                         : cat === 'Sides & Extras' ? 'piece'
                         : cat === 'Swallow & Soups' ? 'plate'
@@ -2357,6 +2411,7 @@ export default function AdminDashboard({ onOpenHowToUse }) {
                   >
                     <option value="Rice Dishes">Rice Dishes</option>
                     <option value="Pasta & Noodles">Pasta & Noodles</option>
+                    <option value="Bread">Bread</option>
                     <option value="Chicken & Proteins">Chicken & Proteins</option>
                     <option value="Swallow & Soups">Swallow & Soups</option>
                     <option value="Sides & Extras">Sides & Extras</option>
@@ -2553,9 +2608,10 @@ export default function AdminDashboard({ onOpenHowToUse }) {
         {/* Walk-in Cash / Counter Sale POS Modal */}
         {isWalkInModalOpen && (() => {
           const walkInItemsTotal = walkInCart.reduce((sum, i) => sum + (Number(i.price) * Number(i.scoops)), 0);
-          const walkInPlateSizeNum = Number(walkInPlateSize) || 200;
-          const walkInPlateCountNum = Math.max(1, Number(walkInPlateCount) || 1);
-          const walkInTakeoutTotal = walkInTakeoutPack ? (walkInPlateCountNum * walkInPlateSizeNum) : 0;
+          const activeWalkInPlates = walkInTakeoutPack ? walkInPlates.filter(p => Number(p.count) > 0) : [];
+          const walkInTotalPlateCount = activeWalkInPlates.reduce((sum, p) => sum + Number(p.count), 0);
+          const walkInPlateCountNum = Math.max(1, walkInTotalPlateCount || 1);
+          const walkInTakeoutTotal = activeWalkInPlates.reduce((sum, p) => sum + (Number(p.price) * Number(p.count)), 0);
           const isPhoneOrder = walkInOrderType === 'phone';
           const isDelivery = isPhoneOrder && walkInPhoneFulfillment === 'delivery';
           const isWalkInDelivery = isDelivery;
@@ -2565,14 +2621,32 @@ export default function AdminDashboard({ onOpenHowToUse }) {
             ? `${walkInDeliveryAddress}${walkInDeliveryRoomNote.trim() ? ` - ${walkInDeliveryRoomNote.trim()}` : ''}`
             : (isPhoneReservation ? 'Cafeteria Physical Pickup (Call-Ahead Reservation)' : '');
 
-          const isWalkInSpecialDelivery = isDelivery && (
-            walkInFullAddress.toLowerCase().includes('mass') ||
-            walkInFullAddress.toLowerCase().includes('engineering')
-          );
-          const walkInBaseDeliveryFee = isWalkInSpecialDelivery ? 700 : 500;
-          const walkInDeliveryDiscount = walkInPlateCountNum >= 2 ? 100 : 0;
-          const walkInDeliveryFee = isDelivery ? Math.max(0, walkInBaseDeliveryFee - walkInDeliveryDiscount) : 0;
+          const walkInDeliveryFee = isDelivery ? calculateDeliveryFee(walkInFullAddress, walkInPlateCountNum) : 0;
           const walkInGrandTotal = walkInItemsTotal + walkInTakeoutTotal + walkInDeliveryFee;
+
+          const handleAdjustWalkInPlate = (plateId, delta) => {
+            setWalkInPlates(prev => prev.map(p => (
+              p.id === plateId ? { ...p, count: Math.max(0, Number(p.count) + delta) } : p
+            )));
+          };
+
+          const handleAddCustomWalkInPlate = () => {
+            const parsedPrice = Math.floor(Number(walkInCustomPlatePrice));
+            if (!parsedPrice || parsedPrice <= 0) return;
+            setWalkInPlates(prev => {
+              const existing = prev.find(p => Number(p.price) === parsedPrice);
+              if (existing) {
+                return prev.map(p => Number(p.price) === parsedPrice ? { ...p, count: Number(p.count) + 1 } : p);
+              }
+              return [...prev, {
+                id: `plate-custom-${parsedPrice}-${Date.now()}`,
+                label: `₦${parsedPrice} Plate`,
+                price: parsedPrice,
+                count: 1
+              }];
+            });
+            setWalkInCustomPlatePrice('');
+          };
 
           return (
             <div className="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md animate-in fade-in duration-200 print:hidden">
@@ -2810,7 +2884,7 @@ export default function AdminDashboard({ onOpenHowToUse }) {
                                 : 'text-slate-400 hover:text-white'
                             }`}
                           >
-                            🏠 Hostels (₦500)
+                            🏠 Hostels (₦300/400)
                           </button>
                         </div>
                       </div>
@@ -2818,9 +2892,7 @@ export default function AdminDashboard({ onOpenHowToUse }) {
                       {/* Location Quick Select Buttons */}
                       <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
                         {(walkInDeliveryCategory === 'faculty' ? FACULTY_LOCATIONS : HOSTEL_LOCATIONS).map(loc => {
-                          const isSpecial = loc.toLowerCase().includes('mass') || loc.toLowerCase().includes('engineering');
-                          const baseFee = isSpecial ? 700 : 500;
-                          const fee = walkInPlateCountNum >= 2 ? baseFee - 100 : baseFee;
+                          const fee = calculateDeliveryFee(loc, walkInPlateCountNum);
                           const isSelected = walkInDeliveryAddress === loc;
                           return (
                             <button
@@ -2835,7 +2907,7 @@ export default function AdminDashboard({ onOpenHowToUse }) {
                             >
                               <p className="font-bold truncate">{loc}</p>
                               <p className={`text-[11px] ${isSelected ? 'text-slate-900 font-extrabold' : 'text-amber-400'}`}>
-                                ₦{fee}
+                                ₦{fee.toLocaleString()}
                               </p>
                             </button>
                           );
@@ -2855,14 +2927,19 @@ export default function AdminDashboard({ onOpenHowToUse }) {
 
                       {/* Delivery Fee Calculation Badge */}
                       <div className="flex items-center justify-between text-xs pt-1 border-t border-slate-800/80">
-                        <span className="text-slate-400">Calculated Delivery Fee:</span>
+                        <span className="text-slate-400">Calculated Delivery Fee ({walkInPlateCountNum} plate{walkInPlateCountNum === 1 ? '' : 's'}):</span>
                         <div className="text-right">
                           <span className="font-mono font-black text-amber-400 text-sm">
                             ₦{walkInDeliveryFee.toLocaleString()}
                           </span>
-                          {walkInPlateCountNum >= 2 && (
+                          {walkInPlateCountNum >= 2 && !isHostelLocation(walkInFullAddress) && (
                             <span className="block text-[10px] text-emerald-400 font-bold">
                               🎁 ₦100 multi-plate discount applied!
+                            </span>
+                          )}
+                          {walkInPlateCountNum >= 2 && isHostelLocation(walkInFullAddress) && (
+                            <span className="block text-[10px] text-emerald-400 font-bold">
+                              🍱 {walkInPlateCountNum}-plate hostel rate applied
                             </span>
                           )}
                         </div>
@@ -2973,68 +3050,91 @@ export default function AdminDashboard({ onOpenHowToUse }) {
 
                     {walkInTakeoutPack && (
                       <div className="space-y-3 pt-2 border-t border-slate-800/80">
-                        {/* Plate Size Selector */}
-                        <div>
-                          <label className="block text-[11px] font-black uppercase tracking-wider text-slate-400 mb-1.5">
-                            Select Plate Size:
+                        <div className="flex items-center justify-between">
+                          <label className="block text-[11px] font-black uppercase tracking-wider text-slate-400">
+                            Mix & Match Takeout Plates (Different Prices Allowed):
                           </label>
-                          <div className="grid grid-cols-3 gap-2">
-                            {[
-                              { label: 'Small', price: 100 },
-                              { label: 'Medium', price: 200 },
-                              { label: 'Large', price: 300 }
-                            ].map(sz => (
-                              <button
-                                key={sz.price}
-                                type="button"
-                                onClick={() => setWalkInPlateSize(sz.price)}
-                                className={`py-2 px-2 rounded-xl text-xs font-bold border transition-all text-center ${
-                                  walkInPlateSize === sz.price
-                                    ? 'bg-emerald-500 text-slate-950 border-emerald-400 font-black shadow-md'
-                                    : 'bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-700'
-                                }`}
-                              >
-                                <span>{sz.label}</span>
-                                <span className="block text-[11px] font-mono mt-0.5 opacity-90">₦{sz.price}</span>
-                              </button>
-                            ))}
-                          </div>
+                          <span className="text-[11px] font-bold text-emerald-400">
+                            {walkInTotalPlateCount} plate{walkInTotalPlateCount === 1 ? '' : 's'} selected
+                          </span>
                         </div>
 
-                        {/* Plate Quantity Stepper */}
-                        <div className="flex items-center justify-between bg-slate-900 p-2.5 rounded-xl border border-slate-800">
-                          <div>
-                            <span className="text-xs font-bold text-slate-200 block">Number of Plates:</span>
-                            <span className="text-[11px] text-slate-400">
-                              e.g. ₦3,000 noodles needing 2 plates
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-2 bg-slate-950 p-1 rounded-lg border border-slate-800">
-                            <button
-                              type="button"
-                              onClick={() => setWalkInPlateCount(prev => Math.max(1, prev - 1))}
-                              className="w-7 h-7 flex items-center justify-center rounded bg-slate-800 hover:bg-slate-700 text-white font-bold text-sm"
+                        {/* Individual Steppers for Each Plate Price */}
+                        <div className="space-y-1.5">
+                          {walkInPlates.map(plate => (
+                            <div
+                              key={plate.id}
+                              className={`flex items-center justify-between p-2.5 rounded-xl border transition-all ${
+                                plate.count > 0
+                                  ? 'bg-emerald-500/10 border-emerald-500/40'
+                                  : 'bg-slate-900 border-slate-800'
+                              }`}
                             >
-                              -
-                            </button>
-                            <span className="text-sm font-mono font-black text-emerald-400 px-2 min-w-[24px] text-center">
-                              {walkInPlateCount}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => setWalkInPlateCount(prev => prev + 1)}
-                              className="w-7 h-7 flex items-center justify-center rounded bg-slate-800 hover:bg-slate-700 text-white font-bold text-sm"
-                            >
-                              +
-                            </button>
-                          </div>
+                              <div>
+                                <span className="text-xs font-bold text-white">{plate.label}</span>
+                                <span className="ml-2 text-xs font-mono font-extrabold text-emerald-400">
+                                  ₦{Number(plate.price).toLocaleString()}
+                                </span>
+                                {plate.count > 0 && (
+                                  <span className="ml-2 text-[11px] text-slate-300 font-mono">
+                                    = ₦{(Number(plate.price) * Number(plate.count)).toLocaleString()}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-2 bg-slate-950 p-1 rounded-lg border border-slate-800">
+                                <button
+                                  type="button"
+                                  onClick={() => handleAdjustWalkInPlate(plate.id, -1)}
+                                  className="w-7 h-7 flex items-center justify-center rounded bg-slate-800 hover:bg-slate-700 text-white font-bold text-sm"
+                                >
+                                  -
+                                </button>
+                                <span className={`text-sm font-mono font-black px-2 min-w-[24px] text-center ${plate.count > 0 ? 'text-emerald-400' : 'text-slate-500'}`}>
+                                  {plate.count}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleAdjustWalkInPlate(plate.id, 1)}
+                                  className="w-7 h-7 flex items-center justify-center rounded bg-slate-800 hover:bg-slate-700 text-white font-bold text-sm"
+                                >
+                                  +
+                                </button>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+
+                        {/* Custom Plate Price Adder */}
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="number"
+                            min="50"
+                            step="50"
+                            value={walkInCustomPlatePrice}
+                            onChange={(e) => setWalkInCustomPlatePrice(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                handleAddCustomWalkInPlate();
+                              }
+                            }}
+                            placeholder="Custom plate price (e.g. 150, 400, 500)..."
+                            className="flex-1 bg-slate-900 border border-slate-800 focus:border-emerald-500 text-white px-3 py-2 rounded-xl text-xs focus:outline-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={handleAddCustomWalkInPlate}
+                            className="px-3.5 py-2 rounded-xl text-xs font-black bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 transition-colors whitespace-nowrap"
+                          >
+                            + Add Plate
+                          </button>
                         </div>
 
                         {/* Plate Subtotal Calculation Line */}
-                        <div className="flex items-center justify-between text-xs text-slate-300 pt-0.5">
-                          <span>Takeout Plates Fee:</span>
+                        <div className="flex items-center justify-between text-xs text-slate-300 pt-1 border-t border-slate-800/60">
+                          <span>Takeout Plates Total ({walkInTotalPlateCount}):</span>
                           <span className="font-mono font-bold text-emerald-300">
-                            {walkInPlateCount} × ₦{walkInPlateSize} = ₦{walkInTakeoutTotal.toLocaleString()}
+                            ₦{walkInTakeoutTotal.toLocaleString()}
                           </span>
                         </div>
                       </div>
