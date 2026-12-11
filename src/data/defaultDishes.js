@@ -266,6 +266,39 @@ export const defaultDishes = [
     image: "/images/egg_sauce.png"
   },
   {
+    id: 'dish-33',
+    name: "Hot Boiled Yam (Per Slice)",
+    description: "Soft freshly boiled Nigerian white yam slices — pairs great with egg sauce or peppered stew.",
+    price: 300,
+    scoopsLeft: 30,
+    unitType: "portion",
+    isAvailable: true,
+    category: "Yam Dishes",
+    image: "/images/egg_sauce.png"
+  },
+  {
+    id: 'dish-34',
+    name: "Crispy Fried Yam (Dundun)",
+    description: "Golden crispy fried yam chips served hot with spicy pepper sauce.",
+    price: 500,
+    scoopsLeft: 25,
+    unitType: "portion",
+    isAvailable: true,
+    category: "Yam Dishes",
+    image: "/images/fried_plantain.png"
+  },
+  {
+    id: 'dish-35',
+    name: "Rich Nigerian Yam Porridge (Asaro)",
+    description: "Creamy palm-oil yam pottage simmered with crayfish, pepper, and savory spices.",
+    price: 700,
+    scoopsLeft: 25,
+    unitType: "scoop",
+    isAvailable: true,
+    category: "Yam Dishes",
+    image: "/images/jollof_rice.png"
+  },
+  {
     id: 'dish-26',
     name: "Fresh Campus Bread Loaf (Sliced)",
     description: "Freshly baked soft campus loaf of bread, neatly sliced.",

@@ -15,6 +15,7 @@ export default function DishCatalog() {
   const categoryList = [
     'Rice Dishes',
     'Pasta & Noodles',
+    'Yam Dishes',
     'Bread',
     'Chicken & Proteins',
     'Swallow & Soups',
@@ -23,12 +24,16 @@ export default function DishCatalog() {
     'Made-to-Order & On-Demand'
   ];
 
-  // Ensure legacy bread dishes automatically appear in the dedicated Bread section
+  // Ensure legacy bread & yam dishes automatically appear in their dedicated sections
   const normalizedDishes = useMemo(() => {
     const legacyBreadIds = new Set(['dish-26', 'dish-27', 'dish-28', 'dish-29']);
     return (Array.isArray(dishes) ? dishes : []).map(d => {
-      if (d && d.category === 'Sides & Extras' && (legacyBreadIds.has(d.id) || (d.name && d.name.toLowerCase().includes('bread')))) {
+      const lowerName = (d?.name || '').toLowerCase();
+      if (d && d.category === 'Sides & Extras' && (legacyBreadIds.has(d.id) || lowerName.includes('bread'))) {
         return { ...d, category: 'Bread' };
+      }
+      if (d && d.category === 'Sides & Extras' && lowerName.includes('yam') && !lowerName.includes('pounded yam')) {
+        return { ...d, category: 'Yam Dishes' };
       }
       return d;
     });

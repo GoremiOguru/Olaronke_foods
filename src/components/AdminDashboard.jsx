@@ -1828,6 +1828,7 @@ export default function AdminDashboard({ onOpenHowToUse }) {
                     >
                       <option value="Rice Dishes">Rice Dishes</option>
                       <option value="Pasta & Noodles">Pasta & Noodles</option>
+                      <option value="Yam Dishes">Yam Dishes</option>
                       <option value="Bread">Bread</option>
                       <option value="Chicken & Proteins">Chicken & Proteins</option>
                       <option value="Swallow & Soups">Swallow & Soups</option>
@@ -2443,6 +2444,7 @@ export default function AdminDashboard({ onOpenHowToUse }) {
                       const cat = e.target.value;
                       const autoUnit = cat === 'Drinks & Refreshments' ? 'bottle'
                         : cat === 'Bread' ? 'loaf'
+                        : cat === 'Yam Dishes' ? 'portion'
                         : cat === 'Chicken & Proteins' ? 'portion'
                         : cat === 'Sides & Extras' ? 'piece'
                         : cat === 'Swallow & Soups' ? 'plate'
@@ -2453,6 +2455,7 @@ export default function AdminDashboard({ onOpenHowToUse }) {
                   >
                     <option value="Rice Dishes">Rice Dishes</option>
                     <option value="Pasta & Noodles">Pasta & Noodles</option>
+                    <option value="Yam Dishes">Yam Dishes</option>
                     <option value="Bread">Bread</option>
                     <option value="Chicken & Proteins">Chicken & Proteins</option>
                     <option value="Swallow & Soups">Swallow & Soups</option>
