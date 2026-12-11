@@ -358,8 +358,8 @@ app.get(['/api/admin/staff', '/admin/staff'], authenticateToken, requireAdmin, (
 // DISHES & INVENTORY ROUTES
 // -------------------------------------------------------------
 app.get(['/api/dishes', '/dishes'], async (req, res) => {
-  // Edge CDN cache: 5s fresh, 10s stale-while-revalidate for high-concurrency campus rushes
-  res.setHeader('Cache-Control', 'public, s-maxage=5, stale-while-revalidate=10');
+  // Edge CDN cache: 25s fresh, 120s stale-while-revalidate to dramatically reduce Fast Origin Transfer
+  res.setHeader('Cache-Control', 'public, s-maxage=25, stale-while-revalidate=120');
   let db = await syncCloudDB();
 
   if (isSupabaseConfigured && supabase) {
@@ -550,17 +550,30 @@ app.delete(['/api/dishes/:id', '/dishes/:id'], authenticateToken, requireAdmin, 
 // ORDERS ROUTES
 // -------------------------------------------------------------
 app.get(['/api/orders', '/orders'], authenticateToken, async (req, res) => {
+  // Enable ETag revalidation so unchanged polls return 304 Not Modified (0 bytes body)
+  res.setHeader('Cache-Control', 'private, no-cache');
+  const stripItemImages = (items) => Array.isArray(items)
+    ? items.map(({ image, ...rest }) => rest)
+    : [];
+
   if (isSupabaseConfigured && supabase) {
     try {
-      const orderLimit = (req.user.role === 'admin' || req.user.role === 'superadmin') ? 250 : 50;
+      const isAdminRole = req.user.role === 'admin' || req.user.role === 'superadmin';
+      const requestedLimit = Number(req.query.limit);
+      const defaultLimit = isAdminRole ? 80 : 20;
+      const orderLimit = Number.isInteger(requestedLimit) && requestedLimit > 0
+        ? Math.min(requestedLimit, isAdminRole ? 250 : 50)
+        : defaultLimit;
+
       let query = supabase.from('orders').select('*').order('createdAt', { ascending: false }).limit(orderLimit);
-      if (req.user.role !== 'admin' && req.user.role !== 'superadmin') {
+      if (!isAdminRole) {
         query = query.or(`studentId.eq.${req.user.id},studentEmail.ilike.${req.user.email}`);
       }
       const { data, error } = await query;
       if (!error && Array.isArray(data)) {
         const formatted = data.map(o => ({
           ...o,
+          items: stripItemImages(o.items),
           scheduledTime: o.scheduledTime || (Array.isArray(o.items) && o.items[0]?.scheduledTime) || null
         }));
         return res.json(formatted);
@@ -571,12 +584,17 @@ app.get(['/api/orders', '/orders'], authenticateToken, async (req, res) => {
   }
   const db = loadDB();
   if (req.user.role === 'admin' || req.user.role === 'superadmin') {
-    const sorted = [...db.orders].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    const sorted = [...db.orders]
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      .slice(0, 80)
+      .map(o => ({ ...o, items: stripItemImages(o.items) }));
     return res.json(sorted);
   } else {
     const studentOrders = db.orders
       .filter(o => o.studentId === req.user.id || o.studentEmail === req.user.email)
-      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      .slice(0, 20)
+      .map(o => ({ ...o, items: stripItemImages(o.items) }));
     return res.json(studentOrders);
   }
 });
@@ -637,8 +655,9 @@ app.post(['/api/orders', '/orders'], authenticateOrderRequest, async (req, res) 
     const itemSubtotal = authoritativePrice * scoops;
     mealsTotal += itemSubtotal;
 
+    const { image: _ignoredImage, ...itemWithoutImage } = item;
     sanitizedItems.push({
-      ...item,
+      ...itemWithoutImage,
       dishId: dish.id,
       dishName: item.dishName || dish.name,
       price: authoritativePrice,
@@ -860,7 +879,7 @@ app.delete(['/api/orders/:id', '/orders/:id'], authenticateToken, requireAdmin, 
 });
 
 app.get(['/api/settings', '/settings'], async (req, res) => {
-  res.setHeader('Cache-Control', 'public, s-maxage=10, stale-while-revalidate=30');
+  res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
   if (isSupabaseConfigured && supabase) {
     try {
       const { data, error } = await supabase.from('settings').select('*').limit(1);

@@ -115,8 +115,12 @@ export default function MyOrdersModal({ isOpen, onClose }) {
     setLoading(orders.length === 0);
     fetchStudentOrders();
 
-    // Poll every 3.5 seconds so students immediately see admin status transitions & receipts
-    const intervalId = setInterval(fetchStudentOrders, 3500);
+    // Poll every 15s while modal is open and tab is visible (saves Fast Origin Transfer)
+    const intervalId = setInterval(() => {
+      if (typeof document === 'undefined' || !document.hidden) {
+        fetchStudentOrders();
+      }
+    }, 15000);
 
     return () => {
       isMounted = false;

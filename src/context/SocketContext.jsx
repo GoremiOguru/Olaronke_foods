@@ -90,11 +90,17 @@ export function SocketProvider({ children }) {
   };
 
   useEffect(() => {
-    // Connect socket safely (avoids crashing on serverless deployments)
+    // Only connect Socket.io on local dev servers (Vercel Serverless doesn't support WebSockets and retries waste bandwidth)
+    const isLocalHost = typeof window !== 'undefined' && (
+      window.location.hostname === 'localhost' ||
+      window.location.hostname === '127.0.0.1'
+    );
+    if (!isLocalHost) return;
+
     const newSocket = io(window.location.origin, {
       transports: ['websocket', 'polling'],
       autoConnect: true,
-      reconnectionAttempts: 5
+      reconnectionAttempts: 3
     });
 
     newSocket.on('connect', () => {
@@ -266,20 +272,23 @@ export function SocketProvider({ children }) {
     }
   };
 
-  // Adaptive Polling: 5s when tab is active, 45s when phone screen is locked or tab is hidden
+  // Adaptive Polling: 45s when tab is active, paused completely when hidden (refreshes on return)
   useEffect(() => {
     refreshDishes();
-    let intervalId = setInterval(refreshDishes, 5000);
+    let intervalId = setInterval(() => {
+      if (typeof document === 'undefined' || !document.hidden) {
+        refreshDishes();
+      }
+    }, 45000);
 
     const handleVisibilityChange = () => {
       clearInterval(intervalId);
-      if (typeof document !== 'undefined' && document.hidden) {
-        // Tab backgrounded or phone locked: throttle to 45s to preserve battery & edge quota
-        intervalId = setInterval(refreshDishes, 45000);
-      } else {
-        // User returned to screen: refresh immediately and resume 5s interval
+      if (typeof document !== 'undefined' && !document.hidden) {
+        // User returned to screen: refresh immediately and resume 45s interval
         refreshDishes();
-        intervalId = setInterval(refreshDishes, 5000);
+        intervalId = setInterval(() => {
+          if (!document.hidden) refreshDishes();
+        }, 45000);
       }
     };
 
@@ -295,10 +304,13 @@ export function SocketProvider({ children }) {
     };
   }, []);
 
-  // Student Background Order Tracker: notifies device homescreen/lockscreen when away from page
+  // Student Background Order Tracker: polls only when student has an active in-progress order
   useEffect(() => {
     if (!token || !user) return;
     if (user.role === 'admin' || user.role === 'superadmin') return;
+
+    let hasActiveOrder = true;
+    let pollTimer = null;
 
     const checkStudentOrdersStatus = async () => {
       try {
@@ -313,6 +325,8 @@ export function SocketProvider({ children }) {
           o.studentId === user.id || 
           o.studentEmail?.toLowerCase() === user.email?.toLowerCase()
         );
+
+        hasActiveOrder = myOrders.some(o => o.status !== 'Completed' && o.status !== 'Cancelled');
 
         for (const ord of myOrders) {
           const prevStatus = knownStudentStatusesRef.current.get(ord.id);
@@ -359,9 +373,34 @@ export function SocketProvider({ children }) {
       } catch (e) {}
     };
 
-    checkStudentOrdersStatus();
-    const studentPollInterval = setInterval(checkStudentOrdersStatus, 4000);
-    return () => clearInterval(studentPollInterval);
+    const scheduleNext = () => {
+      clearTimeout(pollTimer);
+      if (!hasActiveOrder) return; // Stop polling when student has no active order in progress
+      const delay = (typeof document !== 'undefined' && document.hidden) ? 60000 : 20000;
+      pollTimer = setTimeout(async () => {
+        await checkStudentOrdersStatus();
+        scheduleNext();
+      }, delay);
+    };
+
+    const handleVisibility = () => {
+      if (typeof document !== 'undefined' && !document.hidden) {
+        hasActiveOrder = true;
+        checkStudentOrdersStatus().then(scheduleNext);
+      }
+    };
+
+    checkStudentOrdersStatus().then(scheduleNext);
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibility);
+    }
+
+    return () => {
+      clearTimeout(pollTimer);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleVisibility);
+      }
+    };
   }, [user, token]);
 
   const addNotification = (toast) => {

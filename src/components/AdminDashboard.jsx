@@ -189,12 +189,14 @@ export default function AdminDashboard({ onOpenHowToUse }) {
   const knownOrderIdsRef = useRef(null);
   const isFirstLoadRef = useRef(true);
 
-  const fetchOrdersAndStaff = async () => {
+  const fetchOrdersAndStaff = async (includeStaff = false) => {
     if (!token) return;
     try {
       const [resOrders, resStaff] = await Promise.all([
         fetch('/api/orders', { headers: { 'Authorization': `Bearer ${token}` } }).catch(() => null),
-        fetch('/api/admin/staff', { headers: { 'Authorization': `Bearer ${token}` } }).catch(() => null)
+        includeStaff
+          ? fetch('/api/admin/staff', { headers: { 'Authorization': `Bearer ${token}` } }).catch(() => null)
+          : Promise.resolve(null)
       ]);
 
       if (resOrders && resOrders.ok) {
@@ -462,11 +464,37 @@ export default function AdminDashboard({ onOpenHowToUse }) {
   }, [token]);
 
   useEffect(() => {
-    fetchOrdersAndStaff();
-    const intervalId = setInterval(() => {
-      fetchOrdersAndStaff();
-    }, 3000);
-    return () => clearInterval(intervalId);
+    fetchOrdersAndStaff(true);
+    let pollTimer = null;
+
+    const scheduleAdminPoll = () => {
+      clearTimeout(pollTimer);
+      const delay = (typeof document !== 'undefined' && document.hidden) ? 60000 : 15000;
+      pollTimer = setTimeout(async () => {
+        await fetchOrdersAndStaff(false);
+        scheduleAdminPoll();
+      }, delay);
+    };
+
+    const handleVisibility = () => {
+      if (typeof document !== 'undefined' && !document.hidden) {
+        fetchOrdersAndStaff(false).then(scheduleAdminPoll);
+      } else {
+        scheduleAdminPoll();
+      }
+    };
+
+    scheduleAdminPoll();
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', handleVisibility);
+    }
+
+    return () => {
+      clearTimeout(pollTimer);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', handleVisibility);
+      }
+    };
   }, [token]);
 
   useEffect(() => {
@@ -1450,7 +1478,7 @@ export default function AdminDashboard({ onOpenHowToUse }) {
             </button>
 
             <button
-              onClick={fetchOrdersAndStaff}
+              onClick={() => fetchOrdersAndStaff(true)}
               className="flex items-center justify-center space-x-1.5 bg-slate-900 hover:bg-slate-800 text-slate-200 px-3 sm:px-4 py-2.5 rounded-xl text-xs font-bold border border-slate-800 transition-colors w-full sm:w-auto"
             >
               <RefreshCw className="w-4 h-4 text-brand-lemon-glow shrink-0" />
