@@ -110,7 +110,7 @@ export async function saveSupabaseRecord(table, record) {
         scheduledTime: record.scheduledTime || item.scheduledTime || null
       })) : [];
 
-      const cleanOrder = {
+      const baseOrder = {
         id: String(record.id),
         pickupCode: String(record.pickupCode || ''),
         studentId: String(record.studentId || ''),
@@ -131,10 +131,26 @@ export async function saveSupabaseRecord(table, record) {
         createdAt: record.createdAt || new Date().toISOString()
       };
 
-      const { error } = await supabase.from('orders').upsert(cleanOrder);
+      const extendedOrder = {
+        ...baseOrder,
+        plateCount: Number(record.plateCount) || 1,
+        platesBreakdown: Array.isArray(record.platesBreakdown) ? record.platesBreakdown : null,
+        mealInstructions: String(record.mealInstructions || ''),
+        paymentMethod: String(record.paymentMethod || 'Bank Transfer'),
+        scheduledTime: record.scheduledTime || null,
+        isPhoneReservation: Boolean(record.isPhoneReservation),
+        isWalkInSale: Boolean(record.isWalkInSale),
+        confirmedByAdmin: record.confirmedByAdmin || null
+      };
+
+      const { error } = await supabase.from('orders').upsert(extendedOrder);
       if (error) {
-        console.warn('Supabase upsert failed on orders:', error.message);
-        return false;
+        // Fallback to base schema if extended columns aren't present on an older Supabase table
+        const { error: fallbackErr } = await supabase.from('orders').upsert(baseOrder);
+        if (fallbackErr) {
+          console.warn('Supabase upsert failed on orders:', fallbackErr.message);
+          return false;
+        }
       }
       return true;
     }
