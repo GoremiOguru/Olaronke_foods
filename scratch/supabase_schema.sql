@@ -1,6 +1,6 @@
 -- =============================================================
 -- B'FEASTAS SUPABASE DATABASE SCHEMA SETUP
--- Run this script in the Supabase SQL Editor (https://app.supabase.com)
+-- Run this script in the Supabase SQL Editor (your Supabase project dashboard)
 -- =============================================================
 
 -- 1. Create Dishes Table
