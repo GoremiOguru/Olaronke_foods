@@ -247,14 +247,17 @@ export function SocketProvider({ children }) {
         setIsOnline(true);
         const serverData = await res.json();
         if (Array.isArray(serverData) && serverData.length > 0) {
-          // Do not overwrite dishes if admin (Mrs. Olaronke) has pending offline edits waiting to sync
+          // Do not overwrite dishes if admin has pending offline edits OR just mutated a dish within the 35s CDN cache window
           let hasPendingAdminActions = false;
+          let withinRecentMutationWindow = false;
           try {
             const rawPending = localStorage.getItem('olaronke_pending_admin_actions');
             hasPendingAdminActions = rawPending && JSON.parse(rawPending)?.length > 0;
+            const lastMut = Number(localStorage.getItem('olaronke_last_dish_mutation_at') || '0');
+            withinRecentMutationWindow = lastMut > 0 && (Date.now() - lastMut) < 35000;
           } catch (e) {}
 
-          if (!hasPendingAdminActions) {
+          if (!hasPendingAdminActions && !withinRecentMutationWindow) {
             setDishes(serverData);
             try {
               localStorage.setItem('olaronke_custom_dishes', JSON.stringify(serverData));

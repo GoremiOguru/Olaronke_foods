@@ -9,7 +9,10 @@ let activeLocks = 0;
 export function lockScroll() {
   activeLocks++;
   if (typeof document !== 'undefined') {
+    document.documentElement.style.overflow = 'hidden';
+    document.documentElement.style.overscrollBehavior = 'none';
     document.body.style.overflow = 'hidden';
+    document.body.style.overscrollBehavior = 'none';
   }
 }
 
@@ -18,8 +21,12 @@ export function unlockScroll() {
   if (activeLocks === 0 && typeof document !== 'undefined') {
     document.body.style.overflow = '';
     document.body.style.removeProperty('overflow');
+    document.body.style.overscrollBehavior = '';
+    document.body.style.removeProperty('overscroll-behavior');
     document.documentElement.style.overflow = '';
     document.documentElement.style.removeProperty('overflow');
+    document.documentElement.style.overscrollBehavior = '';
+    document.documentElement.style.removeProperty('overscroll-behavior');
   }
 }
 
@@ -28,8 +35,12 @@ export function forceUnlockScroll() {
   if (typeof document !== 'undefined') {
     document.body.style.overflow = '';
     document.body.style.removeProperty('overflow');
+    document.body.style.overscrollBehavior = '';
+    document.body.style.removeProperty('overscroll-behavior');
     document.documentElement.style.overflow = '';
     document.documentElement.style.removeProperty('overflow');
+    document.documentElement.style.overscrollBehavior = '';
+    document.documentElement.style.removeProperty('overscroll-behavior');
   }
 }
 
@@ -42,7 +53,7 @@ if (typeof window !== 'undefined') {
   window.addEventListener('focus', () => {
     // If no modal backdrop currently exists in the DOM, immediately unlock scroll
     setTimeout(() => {
-      const hasModal = document.querySelector('.fixed.inset-0.z-50');
+      const hasModal = document.querySelector('.fixed.inset-0');
       if (!hasModal) {
         forceUnlockScroll();
       }
@@ -52,7 +63,7 @@ if (typeof window !== 'undefined') {
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       setTimeout(() => {
-        const hasModal = document.querySelector('.fixed.inset-0.z-50');
+        const hasModal = document.querySelector('.fixed.inset-0');
         if (!hasModal) {
           forceUnlockScroll();
         }

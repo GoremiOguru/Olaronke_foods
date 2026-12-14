@@ -510,13 +510,49 @@ app.patch(['/api/dishes/:id', '/dishes/:id'], authenticateToken, requireAdmin, a
   const { scoopsLeft, isAvailable, price, name, description, category, image, unitType, prepTime } = req.body;
 
   const db = loadDB();
-  const dishIndex = db.dishes.findIndex(d => d.id === id);
+  let dishIndex = db.dishes.findIndex(d => d.id === id);
+  let dish = dishIndex !== -1 ? db.dishes[dishIndex] : null;
 
-  if (dishIndex === -1) {
-    return res.status(404).json({ message: 'Dish not found' });
+  // On cold serverless instances, custom dishes created earlier live in Supabase, not local memory
+  if (!dish && isSupabaseConfigured && supabase) {
+    try {
+      const { data: supaDish } = await supabase.from('dishes').select('*').eq('id', id).maybeSingle();
+      if (supaDish) {
+        dish = {
+          id: supaDish.id,
+          name: supaDish.name,
+          description: supaDish.description || '',
+          price: Number(supaDish.price) || 500,
+          scoopsLeft: Number(supaDish.scoopsLeft ?? supaDish.scoopsleft ?? 30),
+          unitType: supaDish.unitType || supaDish.unittype || 'scoop',
+          isAvailable: Boolean(supaDish.isAvailable ?? supaDish.isavailable ?? true),
+          category: supaDish.category || 'Rice Dishes',
+          prepTime: supaDish.prepTime || supaDish.preptime || null,
+          image: supaDish.image || '/images/jollof_rice.png'
+        };
+      }
+    } catch (e) {}
   }
 
-  const dish = db.dishes[dishIndex];
+  // If still not found but request has full dish fields, allow upsert so edits never fail with 404
+  if (!dish && name) {
+    dish = {
+      id,
+      name: name.trim(),
+      description: (description || '').trim(),
+      price: Number(price) || 500,
+      scoopsLeft: Math.max(0, Number(scoopsLeft ?? 30)),
+      unitType: unitType || 'scoop',
+      isAvailable: isAvailable !== undefined ? Boolean(isAvailable) : true,
+      category: category || 'Rice Dishes',
+      prepTime: prepTime || null,
+      image: image || '/images/jollof_rice.png'
+    };
+  }
+
+  if (!dish) {
+    return res.status(404).json({ message: 'Dish not found' });
+  }
 
   if (scoopsLeft !== undefined) dish.scoopsLeft = Math.max(0, Number(scoopsLeft));
   if (isAvailable !== undefined) dish.isAvailable = Boolean(isAvailable);
@@ -528,7 +564,11 @@ app.patch(['/api/dishes/:id', '/dishes/:id'], authenticateToken, requireAdmin, a
   if (unitType !== undefined) dish.unitType = unitType;
   if (prepTime !== undefined) dish.prepTime = prepTime;
 
-  db.dishes[dishIndex] = dish;
+  if (dishIndex !== -1) {
+    db.dishes[dishIndex] = dish;
+  } else {
+    db.dishes.push(dish);
+  }
   saveDB(db);
 
   if (isSupabaseConfigured) {

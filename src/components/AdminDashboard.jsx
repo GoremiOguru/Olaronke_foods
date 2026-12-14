@@ -526,7 +526,7 @@ export default function AdminDashboard({ onOpenHowToUse }) {
   }, [token]);
 
   useEffect(() => {
-    if (isWalkInModalOpen || editingDish || selectedPrintOrder) {
+    if (isWalkInModalOpen || editingDish || selectedPrintOrder || isPasscodeModalOpen) {
       lockScroll();
       return () => {
         unlockScroll();
@@ -534,7 +534,7 @@ export default function AdminDashboard({ onOpenHowToUse }) {
     } else {
       unlockScroll();
     }
-  }, [isWalkInModalOpen, editingDish, selectedPrintOrder]);
+  }, [isWalkInModalOpen, editingDish, selectedPrintOrder, isPasscodeModalOpen]);
 
   useEffect(() => {
     if (!socket) return;
@@ -581,7 +581,7 @@ export default function AdminDashboard({ onOpenHowToUse }) {
           const canvas = document.createElement('canvas');
           let width = img.width;
           let height = img.height;
-          const maxDim = 800;
+          const maxDim = 540;
 
           if (width > maxDim || height > maxDim) {
             if (width > height) {
@@ -597,7 +597,7 @@ export default function AdminDashboard({ onOpenHowToUse }) {
           canvas.height = height;
           const ctx = canvas.getContext('2d');
           ctx.drawImage(img, 0, 0, width, height);
-          resolve(canvas.toDataURL('image/jpeg', 0.75));
+          resolve(canvas.toDataURL('image/jpeg', 0.68));
         };
         img.onerror = () => resolve(e.target.result);
         img.src = e.target.result;
@@ -620,36 +620,16 @@ export default function AdminDashboard({ onOpenHowToUse }) {
     setUploadSuccessMsg('');
 
     try {
+      // Compress locally into a lightweight JPEG data URL — instant preview, zero redundant upload round-trip!
       const compressedBase64 = await compressImageFile(file);
-      let uploadedUrl = compressedBase64;
-
-      if (typeof navigator !== 'undefined' && navigator.onLine) {
-        try {
-          const res = await fetch('/api/upload', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              ...(token ? { 'Authorization': `Bearer ${token}` } : {})
-            },
-            body: JSON.stringify({ imageData: compressedBase64, fileName: file.name })
-          });
-
-          if (res.ok) {
-            const data = await res.json().catch(() => ({}));
-            if (data.imageUrl) uploadedUrl = data.imageUrl;
-          }
-        } catch (netErr) {
-          console.warn('Network upload skipped, using device photo offline:', netErr);
-        }
-      }
 
       if (isEditMode && editingDish) {
-        setEditingDish(prev => ({ ...prev, image: uploadedUrl }));
+        setEditingDish(prev => ({ ...prev, image: compressedBase64 }));
       } else {
-        setNewDish(prev => ({ ...prev, image: uploadedUrl }));
+        setNewDish(prev => ({ ...prev, image: compressedBase64 }));
       }
 
-      setUploadSuccessMsg('✅ Photo ready! You can publish even while offline.');
+      setUploadSuccessMsg('✅ Photo compressed & ready! Click Save to publish.');
       setTimeout(() => setUploadSuccessMsg(''), 4000);
     } catch (err) {
       console.error('Error during image processing:', err);
@@ -675,6 +655,10 @@ export default function AdminDashboard({ onOpenHowToUse }) {
       image: editingDish.image,
       isAvailable: editingDish.isAvailable
     };
+
+    try {
+      localStorage.setItem('olaronke_last_dish_mutation_at', String(Date.now()));
+    } catch (e) {}
 
     setDishes(prev => {
       const updated = prev.map(d => d.id === editingDish.id ? { ...d, ...editedPayload } : d);
@@ -932,6 +916,10 @@ export default function AdminDashboard({ onOpenHowToUse }) {
       category: newDish.category || 'Rice Dishes',
       image: newDish.image || defaultCategoryImg
     };
+
+    try {
+      localStorage.setItem('olaronke_last_dish_mutation_at', String(Date.now()));
+    } catch (e) {}
 
     // Optimistically update state & local storage instantly
     setDishes(prev => {
