@@ -15,11 +15,42 @@ export default function QRCodeModal({ isOpen, onClose, restaurantName = "B'feast
     }
   }, [isOpen]);
 
+  const currentUrl = typeof window !== 'undefined' ? window.location.origin : 'https://b-feastas.netlify.app';
+  const cacheKey = `olaronke_qr_cache_${currentUrl}`;
+  const remoteQrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(currentUrl)}&color=0f172a&bgcolor=ffffff&margin=2`;
+  const [cachedQrDataUrl, setCachedQrDataUrl] = React.useState(() => {
+    try {
+      return localStorage.getItem(cacheKey) || '';
+    } catch {
+      return '';
+    }
+  });
+
+  // Cache QR image as a local Data URL when online so printing table QR cards works 100% offline
+  React.useEffect(() => {
+    if (!isOpen || cachedQrDataUrl) return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    fetch(remoteQrUrl)
+      .then(res => (res.ok ? res.blob() : null))
+      .then(blob => {
+        if (!blob) return;
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          if (typeof reader.result === 'string') {
+            setCachedQrDataUrl(reader.result);
+            try {
+              localStorage.setItem(cacheKey, reader.result);
+            } catch {}
+          }
+        };
+        reader.readAsDataURL(blob);
+      })
+      .catch(() => {});
+  }, [isOpen, cachedQrDataUrl, remoteQrUrl, cacheKey]);
+
   if (!isOpen) return null;
 
-  const currentUrl = typeof window !== 'undefined' ? window.location.origin : 'https://b-feastas.vercel.app';
-  // Use high resolution Google Charts QR API or QRServer API for printable QR code
-  const qrImageUrl = `https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(currentUrl)}&color=0f172a&bgcolor=ffffff&margin=2`;
+  const qrImageUrl = cachedQrDataUrl || remoteQrUrl;
 
   const handleCopyLink = () => {
     navigator.clipboard.writeText(currentUrl);

@@ -1,5 +1,5 @@
-// B'feastas Offline-First Service Worker (v2.0)
-const CACHE_NAME = 'bfeastas-cache-v2';
+// B'feastas Offline-First Service Worker (v3.0)
+const CACHE_NAME = 'bfeastas-cache-v3';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -12,6 +12,9 @@ const STATIC_ASSETS = [
   '/images/egusi_soup.png',
   '/images/amala_ewedu.png',
   '/images/fried_plantain.png',
+  '/images/bread_loaf.png',
+  '/images/egg_sauce.png',
+  '/images/indomie_noodles.png',
   '/images/coke.png',
   '/images/pepsi.png',
   '/images/zobo_drink.png',
@@ -19,7 +22,20 @@ const STATIC_ASSETS = [
   '/images/sosa_orange.png',
   '/images/shawarma.png',
   '/images/toasted_sandwich.png',
-  '/images/eggs_sausages.png'
+  '/images/eggs_sausages.png',
+  '/images/guide/student_menu_stock.svg',
+  '/images/guide/student_takeout_packs.svg',
+  '/images/guide/student_delivery_options.svg',
+  '/images/guide/student_preorder_time.svg',
+  '/images/guide/student_pickup_code.svg',
+  '/images/guide/student_order_tracker.svg',
+  '/images/guide/student_offline_save.svg',
+  '/images/guide/staff_walkin_pos.svg',
+  '/images/guide/staff_quick_handover.svg',
+  '/images/guide/staff_status_management.svg',
+  '/images/guide/staff_upload_food.svg',
+  '/images/guide/staff_menu_delete_soldout.svg',
+  '/images/guide/staff_cashflow_summary.svg'
 ];
 
 // 1. INSTALL: Pre-cache static shell assets

@@ -875,17 +875,38 @@ export default function AdminDashboard({ onOpenHowToUse }) {
   const handleDeleteOrder = async (orderId) => {
     if (!window.confirm(`Permanently remove Order #${orderId} from history?`)) return;
 
-    setOrders(prev => prev.filter(o => o.id !== orderId));
+    setOrders(prev => {
+      const updated = (prev || []).filter(o => o.id !== orderId);
+      try {
+        localStorage.setItem('olaronke_cached_orders', JSON.stringify(updated));
+      } catch (e) {}
+      return updated;
+    });
+
+    const deleteAction = {
+      id: `order-del-${orderId}-${Date.now()}`,
+      endpoint: `/api/orders/${orderId}`,
+      method: 'DELETE'
+    };
+
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      queueAdminAction(deleteAction);
+      return;
+    }
 
     try {
-      await fetch(`/api/orders/${orderId}`, {
+      const res = await fetch(`/api/orders/${orderId}`, {
         method: 'DELETE',
         headers: {
           'Authorization': `Bearer ${token}`
         }
       });
+      if (!res.ok) {
+        queueAdminAction(deleteAction);
+      }
     } catch (err) {
-      console.error('Failed to delete order:', err);
+      console.warn('Offline order delete queued for cloud sync:', err);
+      queueAdminAction(deleteAction);
     }
   };
 
@@ -1081,70 +1102,77 @@ export default function AdminDashboard({ onOpenHowToUse }) {
       };
 
       let recordedOnline = false;
-      try {
-        const res = await fetch('/api/orders', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(token ? { 'Authorization': `Bearer ${token}` } : {})
-          },
-          body: JSON.stringify(payload)
-        });
+      if (typeof navigator === 'undefined' || navigator.onLine !== false) {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 4500);
+        try {
+          const res = await fetch('/api/orders', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+            },
+            body: JSON.stringify(payload),
+            signal: controller.signal
+          });
+          clearTimeout(timeoutId);
 
-        if (res.ok) {
-          recordedOnline = true;
-          const resData = await res.json().catch(() => null);
-          const createdOrder = resData?.order || (resData?.id ? resData : null);
-          if (createdOrder) {
-            orderToPrint = {
-              ...createdOrder,
-              includeTakeoutPack: hasTakeoutPlates,
-              plateCount: createdOrder.plateCount ?? effectiveDeliveryPlates,
-              plateSize: createdOrder.plateSize ?? plateSizeVal,
-              plateSizeName: createdOrder.plateSizeName || plateSizeName,
-              platesBreakdown: Array.isArray(createdOrder.platesBreakdown) && createdOrder.platesBreakdown.length > 0 ? createdOrder.platesBreakdown : platesBreakdown,
-              isWalkInSale: true,
-              isPhoneReservation: Boolean(createdOrder.isPhoneReservation ?? isPhoneReservation),
-              isHostelDelivery: Boolean(createdOrder.isHostelDelivery ?? isDelivery),
-              studentName: createdOrder.studentName || customerDisplayName,
-              studentPhone: createdOrder.studentPhone || walkInCustomerPhone.trim(),
-              mealInstructions: createdOrder.mealInstructions || walkInMealInstructions.trim()
-            };
+          if (res.ok) {
+            recordedOnline = true;
+            const resData = await res.json().catch(() => null);
+            const createdOrder = resData?.order || (resData?.id ? resData : null);
+            if (createdOrder) {
+              orderToPrint = {
+                ...createdOrder,
+                includeTakeoutPack: hasTakeoutPlates,
+                plateCount: createdOrder.plateCount ?? effectiveDeliveryPlates,
+                plateSize: createdOrder.plateSize ?? plateSizeVal,
+                plateSizeName: createdOrder.plateSizeName || plateSizeName,
+                platesBreakdown: Array.isArray(createdOrder.platesBreakdown) && createdOrder.platesBreakdown.length > 0 ? createdOrder.platesBreakdown : platesBreakdown,
+                isWalkInSale: true,
+                isPhoneReservation: Boolean(createdOrder.isPhoneReservation ?? isPhoneReservation),
+                isHostelDelivery: Boolean(createdOrder.isHostelDelivery ?? isDelivery),
+                studentName: createdOrder.studentName || customerDisplayName,
+                studentPhone: createdOrder.studentPhone || walkInCustomerPhone.trim(),
+                mealInstructions: createdOrder.mealInstructions || walkInMealInstructions.trim()
+              };
+            } else {
+              const fallbackPickupCode = await getNextDailyPickupCode();
+              orderToPrint = {
+                id: `WALK-${Date.now().toString().slice(-4)}`,
+                pickupCode: fallbackPickupCode,
+                studentName: customerDisplayName,
+                studentPhone: walkInCustomerPhone.trim(),
+                items: formattedItems,
+                includeTakeoutPack: hasTakeoutPlates,
+                plateCount: effectiveDeliveryPlates,
+                plateSize: plateSizeVal,
+                plateSizeName,
+                platesBreakdown,
+                takeoutFee,
+                deliveryFee,
+                isHostelDelivery: isDelivery,
+                isPhoneReservation,
+                hostelAddress: fullDeliveryAddress,
+                scheduledTime: isPhoneReservation && walkInPickupTimeNote.trim() ? walkInPickupTimeNote.trim() : null,
+                mealInstructions: walkInMealInstructions.trim(),
+                totalPrice: walkInTotal,
+                paymentMethod: walkInPaymentMethod,
+                status: (isDelivery || isPhoneReservation) ? 'Preparing' : (walkInDirectHandedOver ? 'Completed' : 'Preparing'),
+                paymentConfirmed: true,
+                isWalkInSale: true,
+                createdAt: new Date().toISOString()
+              };
+            }
+            // Refresh orders list in background so print triggers immediately without lag
+            fetchOrdersAndStaff();
           } else {
-            const fallbackPickupCode = await getNextDailyPickupCode();
-            orderToPrint = {
-              id: `WALK-${Date.now().toString().slice(-4)}`,
-              pickupCode: fallbackPickupCode,
-              studentName: customerDisplayName,
-              studentPhone: walkInCustomerPhone.trim(),
-              items: formattedItems,
-              includeTakeoutPack: hasTakeoutPlates,
-              plateCount: effectiveDeliveryPlates,
-              plateSize: plateSizeVal,
-              plateSizeName,
-              platesBreakdown,
-              takeoutFee,
-              deliveryFee,
-              isHostelDelivery: isDelivery,
-              isPhoneReservation,
-              hostelAddress: fullDeliveryAddress,
-              scheduledTime: isPhoneReservation && walkInPickupTimeNote.trim() ? walkInPickupTimeNote.trim() : null,
-              mealInstructions: walkInMealInstructions.trim(),
-              totalPrice: walkInTotal,
-              paymentMethod: walkInPaymentMethod,
-              status: (isDelivery || isPhoneReservation) ? 'Preparing' : (walkInDirectHandedOver ? 'Completed' : 'Preparing'),
-              paymentConfirmed: true,
-              isWalkInSale: true,
-              createdAt: new Date().toISOString()
-            };
+            console.warn('Online walk-in order response status:', res.status);
           }
-          // Refresh orders list in background so print triggers immediately without lag
-          fetchOrdersAndStaff();
-        } else {
-          console.warn('Online walk-in order response status:', res.status);
+        } catch (netErr) {
+          clearTimeout(timeoutId);
+          console.warn('Network issue while recording walk-in sale:', netErr);
         }
-      } catch (netErr) {
-        console.warn('Network issue while recording walk-in sale:', netErr);
       }
 
       // Offline resilience: if server was unreachable or session token lapsed, save locally so cashier is never blocked!
