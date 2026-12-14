@@ -60,7 +60,15 @@ export function SettingsProvider({ children }) {
       if (res.ok) {
         const data = await res.json();
         if (data && typeof data === 'object') {
-          const merged = sanitizeSettings({ ...data, ...localObj });
+          // Strip null/empty fields from server payload so defaults apply consistently,
+          // and let live Supabase settings always override stale localStorage across all devices
+          const cleanServerData = {};
+          Object.entries(data).forEach(([k, v]) => {
+            if (v !== null && v !== undefined && v !== '') {
+              cleanServerData[k] = v;
+            }
+          });
+          const merged = sanitizeSettings({ ...defaultSettings, ...cleanServerData });
           setSettings(merged);
           localStorage.setItem('olaronke_settings', JSON.stringify(merged));
         }

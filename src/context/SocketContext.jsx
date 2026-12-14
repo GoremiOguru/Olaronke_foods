@@ -2,7 +2,7 @@ import React, { createContext, useContext, useEffect, useState, useRef } from 'r
 import { io } from 'socket.io-client';
 import { useAuth } from './AuthContext';
 import { defaultDishes } from '../data/defaultDishes';
-import { dbGetAll, dbPut } from '../utils/offlineDb';
+import { dbGetAll, dbReplaceAll } from '../utils/offlineDb';
 import { sendNativePushNotification } from '../utils/pushNotification';
 
 const SocketContext = createContext();
@@ -21,27 +21,25 @@ export function SocketProvider({ children }) {
     return defaultDishes;
   });
 
-  // Seed dishes from high-capacity IndexedDB on mount
+  const hasLoadedFromServerRef = useRef(false);
+
+  // Seed dishes from IndexedDB ONLY if server data hasn't arrived yet (and never overwrite fresh Supabase data)
   useEffect(() => {
     dbGetAll('dishes').then(stored => {
-      if (Array.isArray(stored) && stored.length > 0) {
-        setDishes(prev => {
-          const map = new Map();
-          (prev || []).forEach(d => map.set(d.id, d));
-          stored.forEach(d => map.set(d.id, { ...(map.get(d.id) || {}), ...d }));
-          return Array.from(map.values());
-        });
+      if (!hasLoadedFromServerRef.current && Array.isArray(stored) && stored.length > 0) {
+        setDishes(stored);
       }
     }).catch(() => {});
   }, []);
 
-  // Save custom dish edits & images to IndexedDB and localStorage for persistent state across refreshes & cold starts
+  // Persist dishes to localStorage & atomically replace IndexedDB only after real data is loaded
   useEffect(() => {
+    if (!hasLoadedFromServerRef.current) return;
     try {
       localStorage.setItem('olaronke_custom_dishes', JSON.stringify(dishes));
     } catch (e) {}
-    if (Array.isArray(dishes)) {
-      dishes.forEach(d => dbPut('dishes', d));
+    if (Array.isArray(dishes) && dishes.length > 0) {
+      dbReplaceAll('dishes', dishes);
     }
   }, [dishes]);
   const [isOnline, setIsOnline] = useState(typeof window !== 'undefined' ? navigator.onLine : true);
@@ -236,7 +234,7 @@ export function SocketProvider({ children }) {
 
   const refreshDishes = async () => {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 8000);
+    const timeoutId = setTimeout(() => controller.abort(), 12000);
 
     try {
       const res = await fetch('/api/dishes', { signal: controller.signal });
@@ -258,10 +256,12 @@ export function SocketProvider({ children }) {
           } catch (e) {}
 
           if (!hasPendingAdminActions && !withinRecentMutationWindow) {
+            hasLoadedFromServerRef.current = true;
             setDishes(serverData);
             try {
               localStorage.setItem('olaronke_custom_dishes', JSON.stringify(serverData));
             } catch (e) {}
+            dbReplaceAll('dishes', serverData);
           }
         }
       }

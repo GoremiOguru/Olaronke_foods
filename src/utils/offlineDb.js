@@ -65,6 +65,31 @@ export async function dbPut(storeName, item) {
 }
 
 /**
+ * Atomically clear and replace all items in an IndexedDB store
+ * Prevents deleted/stale records from reappearing across devices
+ */
+export async function dbReplaceAll(storeName, items) {
+  try {
+    const db = await getDB();
+    if (!db) return false;
+    return new Promise((resolve) => {
+      const tx = db.transaction(storeName, 'readwrite');
+      const store = tx.objectStore(storeName);
+      store.clear();
+      if (Array.isArray(items)) {
+        items.forEach(item => {
+          if (item && item.id) store.put(item);
+        });
+      }
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+    });
+  } catch (e) {
+    return false;
+  }
+}
+
+/**
  * Get all items from an IndexedDB store
  */
 export async function dbGetAll(storeName) {
