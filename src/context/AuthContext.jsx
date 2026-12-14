@@ -92,7 +92,7 @@ export function AuthProvider({ children }) {
     }
 
     if (!res.ok) {
-      throw new Error(data?.message || 'Login failed');
+      throw new Error(data?.message || data?.errorMessage || `Login failed (HTTP ${res.status})`);
     }
 
     localStorage.setItem('olaronke_token', data.token);
@@ -123,7 +123,7 @@ export function AuthProvider({ children }) {
     }
 
     if (!res.ok) {
-      throw new Error(data?.message || 'Registration failed');
+      throw new Error(data?.message || data?.errorMessage || `Registration failed (HTTP ${res.status})`);
     }
 
     localStorage.setItem('olaronke_token', data.token);

@@ -5,6 +5,7 @@
 
 [functions]
   node_bundler = "esbuild"
+  external_node_modules = ["express", "serverless-http", "cors", "jsonwebtoken", "bcryptjs", "@supabase/supabase-js"]
   included_files = ["api/**", "server/data/**"]
 
 [[headers]]
