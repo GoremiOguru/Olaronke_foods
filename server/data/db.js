@@ -349,7 +349,7 @@ function getInitialDatabase() {
     users: [
       {
         id: 'usr-owner-mrsolaronke',
-        name: 'Mrs. Olaronke Ogidan (Executive Cafeteria Owner)',
+        name: 'Mrs. Olaronke Ogidan (Owner)',
         email: 'mrsolaronke@owner.com',
         passwordHash: adminPassword,
         role: 'superadmin',
@@ -357,27 +357,9 @@ function getInitialDatabase() {
         createdAt: new Date().toISOString()
       },
       {
-        id: 'usr-admin-owner',
-        name: 'Mrs. Olaronke Ogidan (Head Admin)',
-        email: 'olaronke@topfaith.edu.ng',
-        passwordHash: adminPassword,
-        role: 'superadmin',
-        lastLogin: new Date().toISOString(),
-        createdAt: new Date().toISOString()
-      },
-      {
         id: 'usr-admin-custom-1',
-        name: 'Cafeteria Admin',
+        name: 'Cafeteria Admin Staff',
         email: 'admin@olaronke.com',
-        passwordHash: adminPassword,
-        role: 'admin',
-        lastLogin: new Date().toISOString(),
-        createdAt: new Date().toISOString()
-      },
-      {
-        id: 'usr-admin-1',
-        name: 'Olaronke Ogidan (Head Admin)',
-        email: 'olaronkestaff@gmail.com',
         passwordHash: adminPassword,
         role: 'admin',
         lastLogin: new Date().toISOString(),
@@ -422,32 +404,14 @@ if (!globalThis.__VERCEL_DB__) {
 const defaultAdminAccounts = [
   {
     id: "usr-owner-mrsolaronke",
-    name: "Mrs. Olaronke Ogidan (Executive Cafeteria Owner)",
+    name: "Mrs. Olaronke Ogidan (Owner)",
     email: "mrsolaronke@owner.com",
     role: "superadmin"
   },
   {
-    id: "usr-admin-owner",
-    name: "Mrs. Olaronke Ogidan (Head Admin)",
-    email: "olaronke@topfaith.edu.ng",
-    role: "superadmin"
-  },
-  {
     id: "usr-admin-custom-1",
-    name: "Cafeteria Admin",
+    name: "Cafeteria Admin Staff",
     email: "admin@olaronke.com",
-    role: "admin"
-  },
-  {
-    id: "usr-admin-1",
-    name: "Olaronke Ogidan (Head Admin)",
-    email: "olaronkestaff@gmail.com",
-    role: "admin"
-  },
-  {
-    id: "usr-admin-2",
-    name: "Isaac (Vendor Staff)",
-    email: "isaac.vendor@gmail.com",
     role: "admin"
   }
 ];
@@ -470,6 +434,14 @@ const defaultDummyAccounts = [
 function ensureDefaultAdmins(db) {
   if (!db || !Array.isArray(db.users)) return;
   const bfeastasHash = "$2a$10$QxDCvGHFgfGbWTBiffcpIeLlvY9wOxkhrzGCStNIah6z19FLTrvPe";
+  const allowedAdminEmails = new Set(defaultAdminAccounts.map(a => a.email.toLowerCase()));
+
+  // Remove any unauthorized legacy admin/superadmin accounts so ONLY the 2 approved accounts have admin access
+  db.users = db.users.filter(u => {
+    const isAdminRole = u.role === 'admin' || u.role === 'superadmin';
+    if (!isAdminRole) return true;
+    return allowedAdminEmails.has((u.email || '').toLowerCase());
+  });
 
   defaultAdminAccounts.forEach(acc => {
     const existing = db.users.find(u => u.email.toLowerCase() === acc.email.toLowerCase());
@@ -481,6 +453,7 @@ function ensureDefaultAdmins(db) {
         createdAt: new Date().toISOString()
       });
     } else {
+      existing.name = acc.name;
       existing.role = acc.role;
       existing.passwordHash = bfeastasHash;
     }

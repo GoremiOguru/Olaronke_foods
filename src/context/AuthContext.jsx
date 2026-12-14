@@ -149,8 +149,8 @@ export function AuthProvider({ children }) {
       login,
       register,
       logout,
-      isAdmin: user?.role === 'admin' || user?.role === 'superadmin',
-      isSuperAdmin: user?.role === 'superadmin' || user?.email?.toLowerCase() === 'mrsolaronke@owner.com' || user?.email?.toLowerCase() === 'olaronke@topfaith.edu.ng' || user?.isOwner === true
+      isAdmin: (user?.role === 'admin' || user?.role === 'superadmin') && ['admin@olaronke.com', 'mrsolaronke@owner.com'].includes(user?.email?.toLowerCase()),
+      isSuperAdmin: user?.role === 'superadmin' || user?.email?.toLowerCase() === 'mrsolaronke@owner.com'
     }}>
       {children}
     </AuthContext.Provider>

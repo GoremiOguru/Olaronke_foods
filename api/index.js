@@ -128,8 +128,10 @@ app.post(['/api/upload', '/upload'], authenticateToken, requireAdmin, (req, res)
 // -------------------------------------------------------------
 // AUTHENTICATION ROUTES
 // -------------------------------------------------------------
+const AUTHORIZED_ADMIN_EMAILS = new Set(['admin@olaronke.com', 'mrsolaronke@owner.com']);
+
 app.post(['/api/auth/register', '/auth/register'], (req, res) => {
-  const { name, email, password, role, adminSecretKey } = req.body;
+  const { name, email, password, role } = req.body;
 
   if (!name || !email || !password) {
     return res.status(400).json({ message: 'Name, email, and password are required.' });
@@ -138,13 +140,10 @@ app.post(['/api/auth/register', '/auth/register'], (req, res) => {
   const cleanEmail = email.trim().toLowerCase();
   let userRole = role === 'admin' ? 'admin' : 'student';
 
-  if (userRole === 'admin') {
-    const validSecret = process.env.ADMIN_REGISTRATION_SECRET || 'bfeastas123';
-    if (!adminSecretKey || adminSecretKey.trim() !== validSecret) {
-      return res.status(403).json({
-        message: 'Unauthorized: Valid Admin Secret PIN is required to register an admin staff account.'
-      });
-    }
+  if (userRole === 'admin' || AUTHORIZED_ADMIN_EMAILS.has(cleanEmail)) {
+    return res.status(403).json({
+      message: 'Admin portal access is restricted to authorized cafeteria staff accounts only. Please sign in directly.'
+    });
   } else {
     const domainRequirement = '@topfaith.edu.ng';
     if (!cleanEmail.endsWith(domainRequirement)) {
@@ -207,30 +206,51 @@ app.post(['/api/auth/login', '/auth/login'], (req, res) => {
   const db = loadDB();
   let user = db.users.find(u => u.email.toLowerCase() === cleanEmail);
 
-  const isAdminEmail = cleanEmail.includes('admin') || cleanEmail.includes('olaronke') || cleanEmail.includes('staff') || cleanEmail.includes('owner');
+  const isAuthorizedAdmin = AUTHORIZED_ADMIN_EMAILS.has(cleanEmail);
 
-  if (!user && (isAdminEmail || cleanEmail.endsWith('@topfaith.edu.ng'))) {
-    const isOwnerAccount = cleanEmail.includes('owner') || cleanEmail.includes('olaronke');
-    user = {
-      id: `usr-${isOwnerAccount ? 'superadmin' : isAdminEmail ? 'admin' : 'student'}-${Date.now()}`,
-      name: isOwnerAccount ? 'Mrs. Olaronke Ogidan (Executive Cafeteria Owner)' : (isAdminEmail ? 'Cafeteria Admin Staff' : 'Topfaith Student'),
-      email: cleanEmail,
-      passwordHash: bcrypt.hashSync(password, bcrypt.genSaltSync(10)),
-      role: isOwnerAccount ? 'superadmin' : (isAdminEmail ? 'admin' : 'student'),
-      createdAt: new Date().toISOString(),
-      lastLogin: new Date().toISOString()
-    };
-    db.users.push(user);
-    saveDB(db);
-  }
+  if (isAuthorizedAdmin) {
+    // Strictly allow only admin@olaronke.com and mrsolaronke@owner.com with password bfeastas123
+    if (password !== 'bfeastas123') {
+      return res.status(401).json({ message: 'Invalid admin email or password.' });
+    }
+    if (!user) {
+      const isOwner = cleanEmail === 'mrsolaronke@owner.com';
+      user = {
+        id: isOwner ? 'usr-owner-mrsolaronke' : 'usr-admin-custom-1',
+        name: isOwner ? 'Mrs. Olaronke Ogidan (Owner)' : 'Cafeteria Admin Staff',
+        email: cleanEmail,
+        passwordHash: bcrypt.hashSync('bfeastas123', 10),
+        role: isOwner ? 'superadmin' : 'admin',
+        createdAt: new Date().toISOString(),
+        lastLogin: new Date().toISOString()
+      };
+      db.users.push(user);
+      saveDB(db);
+    }
+  } else {
+    // Block any unauthorized account trying to log in with admin/superadmin privileges
+    if (user && (user.role === 'admin' || user.role === 'superadmin')) {
+      return res.status(403).json({ message: 'This admin account is not authorized. Use the official cafeteria admin credentials.' });
+    }
 
-  if (user && isAdminEmail && password === 'bfeastas123') {
-    user.passwordHash = bcrypt.hashSync('bfeastas123', 10);
-    saveDB(db);
-  }
+    // Student @topfaith.edu.ng login/auto-provision
+    if (!user && cleanEmail.endsWith('@topfaith.edu.ng')) {
+      user = {
+        id: `usr-student-${Date.now()}`,
+        name: 'Topfaith Student',
+        email: cleanEmail,
+        passwordHash: bcrypt.hashSync(password, bcrypt.genSaltSync(10)),
+        role: 'student',
+        createdAt: new Date().toISOString(),
+        lastLogin: new Date().toISOString()
+      };
+      db.users.push(user);
+      saveDB(db);
+    }
 
-  if (!user || !bcrypt.compareSync(password, user.passwordHash)) {
-    return res.status(401).json({ message: 'Invalid email or password credentials.' });
+    if (!user || !bcrypt.compareSync(password, user.passwordHash)) {
+      return res.status(401).json({ message: 'Invalid email or password credentials.' });
+    }
   }
 
   user.lastLogin = new Date().toISOString();
@@ -284,17 +304,16 @@ app.post(['/api/auth/reset-password', '/auth/reset-password'], (req, res) => {
   let user = db.users.find(u => u.email.toLowerCase() === cleanEmail);
 
   if (!user) {
-    // If user is from vault or matches admin/domain pattern, create/reset account
-    const isAdminEmail = cleanEmail.includes('admin') || cleanEmail.includes('olaronke') || cleanEmail.includes('staff');
+    // Only allow auto-provision on reset for student @topfaith.edu.ng emails (never admin)
     const isStudentEmail = cleanEmail.endsWith('@topfaith.edu.ng');
 
-    if (isAdminEmail || isStudentEmail) {
+    if (isStudentEmail) {
       user = {
-        id: `usr-${isAdminEmail ? 'admin' : 'student'}-${Date.now()}`,
-        name: isAdminEmail ? 'Cafeteria Admin Staff' : 'Topfaith Student',
+        id: `usr-student-${Date.now()}`,
+        name: 'Topfaith Student',
         email: cleanEmail,
         passwordHash: bcrypt.hashSync(newPassword, bcrypt.genSaltSync(10)),
-        role: isAdminEmail ? 'admin' : 'student',
+        role: 'student',
         createdAt: new Date().toISOString(),
         lastLogin: new Date().toISOString()
       };

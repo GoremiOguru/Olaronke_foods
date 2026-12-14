@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Flame, Plus, Minus, ToggleLeft, ToggleRight, DollarSign, CheckCircle2, Clock, PackageCheck, AlertTriangle, RefreshCw, Search, ShieldCheck, User, MessageCircle, Trash2, Key, Users, MapPin, Package, UtensilsCrossed, Upload, Image as ImageIcon, Check, Edit3, X, Bell, BellRing, Smartphone, Printer, Calendar, Filter, HelpCircle, Bug, QrCode, Share2, ReceiptText, Banknote, CreditCard, Building2, Home, Truck, Phone } from 'lucide-react';
+import { Flame, Plus, Minus, ToggleLeft, ToggleRight, DollarSign, CheckCircle2, Clock, PackageCheck, AlertTriangle, RefreshCw, Search, ShieldCheck, User, MessageCircle, Trash2, Key, Users, MapPin, Package, UtensilsCrossed, Upload, Image as ImageIcon, Check, Edit3, X, Bell, BellRing, Smartphone, Printer, Calendar, Filter, HelpCircle, Bug, QrCode, Share2, ReceiptText, Banknote, CreditCard, Building2, Home, Truck, Phone, Eye, EyeOff, Lock } from 'lucide-react';
 import { useSocket } from '../context/SocketContext';
 import { useAuth } from '../context/AuthContext';
 import OfficialReceiptModal from './OfficialReceiptModal';
@@ -42,6 +42,34 @@ export default function AdminDashboard({ onOpenHowToUse }) {
 
   // QR Code Modal State
   const [isQrModalOpen, setIsQrModalOpen] = useState(false);
+
+  // Passcode-Protected Daily Revenue Visibility State (Passcode: 1412)
+  const [isRevenueVisible, setIsRevenueVisible] = useState(false);
+  const [isPasscodeModalOpen, setIsPasscodeModalOpen] = useState(false);
+  const [revenuePasscodeInput, setRevenuePasscodeInput] = useState('');
+  const [revenuePasscodeError, setRevenuePasscodeError] = useState('');
+
+  const handleToggleRevenueVisibility = () => {
+    if (isRevenueVisible) {
+      setIsRevenueVisible(false);
+    } else {
+      setRevenuePasscodeInput('');
+      setRevenuePasscodeError('');
+      setIsPasscodeModalOpen(true);
+    }
+  };
+
+  const handleVerifyRevenuePasscode = (e) => {
+    if (e && e.preventDefault) e.preventDefault();
+    if (revenuePasscodeInput.trim() === '1412') {
+      setIsRevenueVisible(true);
+      setIsPasscodeModalOpen(false);
+      setRevenuePasscodeInput('');
+      setRevenuePasscodeError('');
+    } else {
+      setRevenuePasscodeError('Incorrect 4-digit passcode. Try again.');
+    }
+  };
 
   // Editing Dish Title & Description State
   const [editingDish, setEditingDish] = useState(null);
@@ -1504,12 +1532,30 @@ export default function AdminDashboard({ onOpenHowToUse }) {
                 <span className="text-xs font-extrabold uppercase">Today's Revenue</span>
                 <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 font-bold">Resets 00:00</span>
               </div>
-              <DollarSign className="w-5 h-5 text-brand-lemon-glow" />
+              <button
+                type="button"
+                onClick={handleToggleRevenueVisibility}
+                className={`p-1.5 rounded-xl border transition-all flex items-center gap-1 text-xs font-bold ${
+                  isRevenueVisible
+                    ? 'bg-brand-lemon/20 border-brand-lemon/40 text-brand-lemon-glow hover:bg-brand-lemon/30'
+                    : 'bg-slate-900 border-slate-700 text-slate-300 hover:text-white hover:border-brand-orange'
+                }`}
+                title={isRevenueVisible ? "Hide Today's Revenue" : "Enter 4-digit passcode to view Today's Revenue"}
+                aria-label={isRevenueVisible ? "Hide Today's Revenue" : "Unlock Today's Revenue"}
+              >
+                {isRevenueVisible ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
+              </button>
             </div>
-            <p className="text-3xl font-black text-brand-lemon-glow">₦{todayRevenue.toLocaleString()}</p>
+            <p
+              onClick={!isRevenueVisible ? handleToggleRevenueVisibility : undefined}
+              className={`text-3xl font-black text-brand-lemon-glow ${!isRevenueVisible ? 'cursor-pointer select-none tracking-widest' : ''}`}
+              title={!isRevenueVisible ? 'Click to enter passcode' : undefined}
+            >
+              {isRevenueVisible ? `₦${todayRevenue.toLocaleString()}` : '₦ ••••••'}
+            </p>
             <div className="flex items-center justify-between text-xs text-slate-300 mt-1.5 pt-1 border-t border-slate-800 font-bold">
-              <span>💵 Physical: <strong className="text-emerald-400">₦{todayPhysicalRevenue.toLocaleString()}</strong></span>
-              <span>📱 Online: <strong className="text-sky-400">₦{todayOnlineRevenue.toLocaleString()}</strong></span>
+              <span>💵 Physical: <strong className="text-emerald-400">{isRevenueVisible ? `₦${todayPhysicalRevenue.toLocaleString()}` : '••••'}</strong></span>
+              <span>📱 Online: <strong className="text-sky-400">{isRevenueVisible ? `₦${todayOnlineRevenue.toLocaleString()}` : '••••'}</strong></span>
             </div>
           </div>
 
@@ -2023,8 +2069,22 @@ export default function AdminDashboard({ onOpenHowToUse }) {
                 ))}
               </div>
 
-              <div className="text-xs font-bold text-amber-300">
-                Period Revenue: <strong className="text-white text-sm font-black">₦{totalRevenue.toLocaleString()}</strong> ({filteredOrders.length} orders)
+              <div className="text-xs font-bold text-amber-300 flex items-center gap-2">
+                <span>
+                  Period Revenue:{' '}
+                  <strong className="text-white text-sm font-black">
+                    {isRevenueVisible ? `₦${totalRevenue.toLocaleString()}` : '₦ ••••••'}
+                  </strong>{' '}
+                  ({filteredOrders.length} orders)
+                </span>
+                <button
+                  type="button"
+                  onClick={handleToggleRevenueVisibility}
+                  className="p-1 rounded-lg bg-slate-900 border border-slate-700 text-slate-300 hover:text-white transition-colors"
+                  title={isRevenueVisible ? 'Hide Revenue' : 'Enter passcode to view revenue'}
+                >
+                  {isRevenueVisible ? <Eye className="w-3.5 h-3.5 text-brand-lemon-glow" /> : <EyeOff className="w-3.5 h-3.5" />}
+                </button>
               </div>
             </div>
 
@@ -2649,6 +2709,78 @@ export default function AdminDashboard({ onOpenHowToUse }) {
           isOpen={isQrModalOpen}
           onClose={() => setIsQrModalOpen(false)}
         />
+
+        {/* 4-Digit Revenue Passcode Modal */}
+        {isPasscodeModalOpen && (
+          <div
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setIsPasscodeModalOpen(false);
+            }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md animate-in fade-in duration-200"
+          >
+            <div className="w-full max-w-xs bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl overflow-hidden text-slate-100 p-6 space-y-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-brand-orange/20 text-brand-orange border border-brand-orange/40 flex items-center justify-center">
+                    <Lock className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-black text-white">Revenue Passcode</h3>
+                    <p className="text-[11px] text-slate-400">Enter 4-digit PIN to view</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsPasscodeModalOpen(false)}
+                  className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <form onSubmit={handleVerifyRevenuePasscode} className="space-y-3">
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  maxLength={4}
+                  autoFocus
+                  value={revenuePasscodeInput}
+                  onChange={(e) => {
+                    const digits = e.target.value.replace(/\D/g, '').slice(0, 4);
+                    setRevenuePasscodeInput(digits);
+                    if (revenuePasscodeError) setRevenuePasscodeError('');
+                  }}
+                  placeholder="• • • •"
+                  className="w-full bg-slate-950 border-2 border-slate-700 focus:border-brand-orange text-white text-center text-2xl font-mono font-black tracking-[0.5em] py-3 rounded-2xl focus:outline-none"
+                />
+
+                {revenuePasscodeError && (
+                  <p className="text-xs font-bold text-rose-400 text-center">
+                    {revenuePasscodeError}
+                  </p>
+                )}
+
+                <div className="flex items-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setIsPasscodeModalOpen(false)}
+                    className="flex-1 py-2.5 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-300"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={revenuePasscodeInput.length < 4}
+                    className="flex-1 py-2.5 rounded-xl text-xs font-black bg-gradient-to-r from-brand-orange to-amber-500 hover:from-orange-500 hover:to-amber-600 text-slate-950 disabled:opacity-40"
+                  >
+                    Unlock
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
 
         {/* Walk-in Cash / Counter Sale POS Modal */}
         {isWalkInModalOpen && (() => {
