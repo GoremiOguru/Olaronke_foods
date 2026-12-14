@@ -4,9 +4,15 @@ import os from 'os';
 import { fileURLToPath } from 'url';
 import bcrypt from 'bcryptjs';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const LOCAL_DB_FILE = path.join(__dirname, 'database.json');
+const currentDir = (() => {
+  try {
+    if (typeof import.meta !== 'undefined' && import.meta.url) {
+      return path.dirname(fileURLToPath(import.meta.url));
+    }
+  } catch {}
+  return process.cwd();
+})();
+const LOCAL_DB_FILE = path.join(currentDir, 'database.json');
 const TMP_DB_FILE = path.join(os.tmpdir(), 'olaronke_database.json');
 
 let cachedDB = null;
